@@ -1,39 +1,93 @@
-Facebook Visible Reshares v1.4.28
+# Facebook Visible Reshares
 
-FACEBOOK-LANGUAGE LOCALIZATION FIX
+A browser extension that restores an easy way to see **who shared a Facebook post or Reel**, when that information is available to the currently signed-in Facebook account.
 
-Problem:
-The extension previously used:
-  navigator.languages
-  navigator.language
+The extension adds a small **Who Shared This?** button directly to Facebook posts and Reels and opens a Facebook-style modal showing visible reshares, reactions, comments, replies, group destinations, and related information.
 
-before anything else.
+## Features
 
-Facebook's own UI language can be different from the browser/DevTools locale.
-For example:
-  navigator.language = mr-IN
-  Facebook interface = Thai
+- Adds a **Who Shared This?** button to normal Facebook posts
+- Adds a matching button to Facebook Reels
+- Shows visible reshares in a Facebook-style modal
+- Supports public and private group share destinations when Facebook exposes them
+- Shows post reactions
+- Shows comment reactions
+- Shows comments and nested replies
+- Reaction hover information
+- Clickable usernames, profiles, groups, and post timestamps
+- Infinite loading for additional visible shares
+- Refresh button that reloads data without closing the modal
+- Permanent privacy notice:
+  - Some posts may not appear due to their privacy settings
+- Supports Facebook light mode and dark mode
+- Automatically matches Facebook's current interface language
+- Excludes Messenger surfaces
 
-That caused FBVR to fall back to English even though Facebook itself was Thai.
+## Privacy
 
-Fix:
-The extension now chooses language in this order:
+Facebook Visible Reshares does not provide access to private posts that the current Facebook account cannot already view.
 
-1. document.documentElement.lang
-   -> Facebook's current UI/site language
-2. navigator.languages
-3. navigator.language
-4. English fallback
+The extension only displays information returned by Facebook for the currently signed-in user.
 
-The locale is also resolved dynamically whenever translated UI text is needed,
-instead of being cached once when the extension first loads.
+Some shared posts may therefore not appear because of their privacy or audience settings.
 
-So when Facebook is Thai:
-  <html lang="th">
-FBVR uses Thai, regardless of navigator.language being mr-IN or another locale.
+The extension does not send Facebook data to external developer servers.
 
-If Facebook's language changes during an SPA session, newly rendered FBVR UI
-will follow the new Facebook language without requiring the extension locale
-to be restarted.
+## Supported Languages
 
-All v1.4.27 reaction fixes and v1.4.26 Reel/theme/refresh behavior remain.
+The extension currently includes translations for:
+
+- English
+- Thai
+- Spanish
+- Portuguese
+- French
+- German
+- Italian
+- Dutch
+- Russian
+- Ukrainian
+- Polish
+- Turkish
+- Arabic
+- Hindi
+- Indonesian
+- Malay
+- Vietnamese
+- Japanese
+- Korean
+- Simplified Chinese
+- Traditional Chinese
+- Filipino
+- Swedish
+- Norwegian
+- Danish
+- Finnish
+- Czech
+- Romanian
+- Hungarian
+- Greek
+
+The extension follows Facebook's own interface language first.
+
+Language detection uses:
+
+1. Facebook's current page language (`document.documentElement.lang`)
+2. Browser preferred languages
+3. Browser language
+4. English as a fallback
+
+This means that if Facebook is set to Thai while the browser itself uses another language, the extension will still use Thai.
+
+## Installation
+
+### Chrome / Edge
+
+1. Download or clone this repository.
+2. Extract the extension folder if necessary.
+3. Open:
+
+   Chrome:
+
+   ```text
+   chrome://extensions
