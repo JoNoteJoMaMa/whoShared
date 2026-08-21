@@ -1,132 +1,194 @@
-# Facebook Who Shared?
+<h1>Facebook Who Shared?</h1>
 
-A browser extension that restores an easy way to see **who shared a Facebook post or Reel**, when that information is available to the currently signed-in Facebook account.
+<p>
+  A browser extension that restores an easy way to see
+  <strong>who shared a Facebook post or Reel</strong>,
+  when that information is available to the currently signed-in Facebook account.
+</p>
 
-The extension adds a small **Who Shared This?** button directly to Facebook posts and Reels and opens a Facebook-style modal showing visible reshares, reactions, comments, replies, group destinations, and related information.
+<p>
+  The extension adds a small <strong>Who Shared This?</strong> button directly to
+  Facebook posts and Reels and opens a Facebook-style modal showing visible
+  reshares, reactions, comments, replies, group destinations, and related information.
+</p>
 
-## Features
+<h2>✨ Features</h2>
 
-- Adds a **Who Shared This?** button to normal Facebook posts
-- Adds a matching button to Facebook Reels
-- Shows visible reshares in a Facebook-style modal
-- Supports public and private group share destinations when Facebook exposes them
-- Shows post reactions
-- Shows comment reactions
-- Shows comments and nested replies
-- Reaction hover information
-- Clickable usernames, profiles, groups, and post timestamps
-- Infinite loading for additional visible shares
-- Refresh button that reloads data without closing the modal
-- Permanent privacy notice:
-  - Some posts may not appear due to their privacy settings
-- Supports Facebook light mode and dark mode
-- Automatically matches Facebook's current interface language
-- Excludes Messenger surfaces
+<ul>
+  <li>Adds a <strong>Who Shared This?</strong> button to normal Facebook posts</li>
+  <li>Adds a matching button to Facebook Reels</li>
+  <li>Shows visible reshares in a Facebook-style modal</li>
+  <li>Supports public and private group share destinations when Facebook exposes them</li>
+  <li>Shows post reactions</li>
+  <li>Shows comment reactions</li>
+  <li>Shows comments and nested replies</li>
+  <li>Reaction hover information</li>
+  <li>Clickable usernames, profiles, groups, and post timestamps</li>
+  <li>Infinite loading for additional visible shares</li>
+  <li>Refresh button that reloads data without closing the modal</li>
+  <li>Supports Facebook light mode and dark mode</li>
+  <li>Automatically matches Facebook's current interface language</li>
+  <li>Excludes Messenger surfaces</li>
+</ul>
 
-## Privacy
+<blockquote>
+  <strong>Privacy notice:</strong><br>
+  Some posts may not appear due to their privacy settings.
+</blockquote>
 
-Facebook Who Shared? does not provide access to private posts that the current Facebook account cannot already view.
+<h2>🔒 Privacy</h2>
 
-The extension only displays information returned by Facebook for the currently signed-in user.
+<p>
+  <strong>Facebook Who Shared?</strong> does not provide access to private posts
+  that the current Facebook account cannot already view.
+</p>
 
-Some shared posts may therefore not appear because of their privacy or audience settings.
+<p>
+  The extension only displays information returned by Facebook for the currently
+  signed-in user.
+</p>
 
-The extension does not send Facebook data to external developer servers.
+<p>
+  Some shared posts may therefore not appear because of their privacy or audience settings.
+</p>
 
-## Supported Languages
+<p>
+  <strong>The extension does not send Facebook data to external developer servers.</strong>
+</p>
 
-The extension currently includes translations for:
+<p>
+  See the
+  <a href="./PRIVACY.md">Privacy Policy</a>
+  for more information.
+</p>
 
-- English
-- Thai
-- Spanish
-- Portuguese
-- French
-- German
-- Italian
-- Dutch
-- Russian
-- Ukrainian
-- Polish
-- Turkish
-- Arabic
-- Hindi
-- Indonesian
-- Malay
-- Vietnamese
-- Japanese
-- Korean
-- Simplified Chinese
-- Traditional Chinese
-- Filipino
-- Swedish
-- Norwegian
-- Danish
-- Finnish
-- Czech
-- Romanian
-- Hungarian
-- Greek
+<h2>🌍 Supported Languages</h2>
 
-The extension follows Facebook's own interface language first.
+<p>The extension currently includes translations for:</p>
 
-Language detection uses:
+<ul>
+  <li>English</li>
+  <li>Thai</li>
+  <li>Spanish</li>
+  <li>Portuguese</li>
+  <li>French</li>
+  <li>German</li>
+  <li>Italian</li>
+  <li>Dutch</li>
+  <li>Russian</li>
+  <li>Ukrainian</li>
+  <li>Polish</li>
+  <li>Turkish</li>
+  <li>Arabic</li>
+  <li>Hindi</li>
+  <li>Indonesian</li>
+  <li>Malay</li>
+  <li>Vietnamese</li>
+  <li>Japanese</li>
+  <li>Korean</li>
+  <li>Simplified Chinese</li>
+  <li>Traditional Chinese</li>
+  <li>Filipino</li>
+  <li>Swedish</li>
+  <li>Norwegian</li>
+  <li>Danish</li>
+  <li>Finnish</li>
+  <li>Czech</li>
+  <li>Romanian</li>
+  <li>Hungarian</li>
+  <li>Greek</li>
+</ul>
 
-1. Facebook's current page language (`document.documentElement.lang`)
-2. Browser preferred languages
-3. Browser language
-4. English as a fallback
+<p>
+  The extension follows <strong>Facebook's own interface language first</strong>.
+</p>
 
-This means that if Facebook is set to Thai while the browser itself uses another language, the extension will still use Thai.
+<p>Language detection order:</p>
 
-## Installation
+<ol>
+  <li>Facebook's current page language: <code>document.documentElement.lang</code></li>
+  <li>Browser preferred languages: <code>navigator.languages</code></li>
+  <li>Browser language: <code>navigator.language</code></li>
+  <li>English fallback</li>
+</ol>
 
-### Chrome / Edge
+<p>
+  This means that if Facebook is set to Thai while the browser itself uses another
+  language, the extension will still use Thai.
+</p>
 
-1. Download or clone this repository.
-2. Extract the extension folder if necessary.
-3. Open the extensions page:
+<h2>📦 Installation</h2>
 
-Chrome:
+<h3>Chrome</h3>
 
-`chrome://extensions`
+<ol>
+  <li>Download or clone this repository.</li>
+  <li>Extract the extension folder if necessary.</li>
+  <li>Open <code>chrome://extensions</code></li>
+  <li>Enable <strong>Developer mode</strong>.</li>
+  <li>Click <strong>Load unpacked</strong>.</li>
+  <li>Select the extension folder.</li>
+  <li>Open Facebook and refresh the page.</li>
+</ol>
 
-Edge:
+<h3>Microsoft Edge</h3>
 
-`edge://extensions`
+<ol>
+  <li>Download or clone this repository.</li>
+  <li>Extract the extension folder if necessary.</li>
+  <li>Open <code>edge://extensions</code></li>
+  <li>Enable <strong>Developer mode</strong>.</li>
+  <li>Click <strong>Load unpacked</strong>.</li>
+  <li>Select the extension folder.</li>
+  <li>Open Facebook and refresh the page.</li>
+</ol>
 
-4. Enable **Developer mode**.
-5. Click **Load unpacked**.
-6. Select the extension folder.
-7. Open Facebook and refresh the page.
+<h2>👥 How to Use</h2>
 
-## How to Use
+<h3>Facebook Posts</h3>
 
-### Facebook Posts
+<p>
+  Open Facebook normally.
+</p>
 
-Open Facebook normally.
+<p>
+  A small <strong>people icon</strong> will appear next to Facebook's post action buttons.
+</p>
 
-A small **people icon** will appear next to Facebook's post action buttons.
+<p>
+  Click it to open the <strong>People who shared this</strong> window.
+</p>
 
-Click it to open the **People who shared this** window.
+<h3>Facebook Reels</h3>
 
-### Facebook Reels
+<p>
+  Open a Facebook Reel.
+</p>
 
-Open a Reel.
+<p>
+  The extension adds a <strong>Sharers</strong> action underneath Facebook's
+  native Share button in the right-side Reel controls.
+</p>
 
-The extension adds a **Sharers** action underneath Facebook's native Share button in the right-side Reel controls.
+<p>
+  Click it to view visible reshares for that Reel.
+</p>
 
-Click it to view visible reshares for that Reel.
+<h2>⚙️ How It Works</h2>
 
-## How It Works
+<p>
+  <strong>Facebook Who Shared?</strong> runs locally inside the browser.
+</p>
 
-Facebook Who Shared? runs locally inside the browser.
+<p>
+  The extension detects the currently displayed Facebook post or Reel and
+  requests reshare information directly from Facebook using the currently
+  signed-in Facebook session.
+</p>
 
-The extension detects the currently displayed Facebook post or Reel and requests reshare information directly from Facebook using the currently signed-in Facebook session.
+<p>The basic flow is:</p>
 
-The basic flow is:
-
-```text
+<pre>
 Facebook page
     ↓
 Extension content script
@@ -138,51 +200,66 @@ Facebook GraphQL
 Visible reshare data
     ↓
 Extension modal
-```
+</pre>
 
-The extension does not run its own GraphQL server.
+<p>
+  The extension does not run its own GraphQL server.
+</p>
 
-Executable JavaScript is packaged with the extension and is not downloaded from a remote server.
+<p>
+  Executable JavaScript is packaged with the extension and is not downloaded
+  from a remote server.
+</p>
 
-## Limitations
+<h2>⚠️ Limitations</h2>
 
-Facebook controls which reshares are returned.
+<p>
+  Facebook controls which reshares are returned.
+</p>
 
-Therefore:
+<ul>
+  <li>Private shares may not appear</li>
+  <li>Friends-only shares may not appear</li>
+  <li>Private group shares may only appear when the current account has permission to view them</li>
+  <li>Deleted or unavailable posts cannot be displayed</li>
+  <li>Facebook may change its internal website structure or GraphQL operations at any time</li>
+</ul>
 
-- Private shares may not appear
-- Friends-only shares may not appear
-- Private group shares may only appear when the current account has permission to view them
-- Deleted or unavailable posts cannot be displayed
-- Facebook may change its internal website structure or GraphQL operations at any time
+<p>
+  Because Facebook frequently updates its website, extension updates may
+  occasionally be required.
+</p>
 
-Because Facebook frequently updates its website, extension updates may occasionally be required.
+<h2>📌 Current Version</h2>
 
-## Version
+<h3>v1.4.28</h3>
 
-### v1.4.28
+<h4>Facebook Language Detection Fix</h4>
 
-#### Facebook Language Detection Fix
+<p>
+  Previously, the extension prioritized the browser language:
+</p>
 
-Previously, the extension prioritized the browser language:
-
-```js
+<pre>
 navigator.languages
 navigator.language
-```
+</pre>
 
-This could cause the extension to use English even when Facebook itself was configured to another language.
+<p>
+  This could cause the extension to use English even when Facebook itself was
+  configured to another language.
+</p>
 
-For example:
+<p>For example:</p>
 
-```text
+<pre>
 Browser locale: mr-IN
 Facebook interface: Thai
-```
+</pre>
 
-The extension now prioritizes Facebook's own interface language:
+<p>The extension now prioritizes Facebook's own interface language:</p>
 
-```text
+<pre>
 document.documentElement.lang
         ↓
 navigator.languages
@@ -190,37 +267,56 @@ navigator.languages
 navigator.language
         ↓
 English fallback
-```
+</pre>
 
-The language is also resolved dynamically so newly rendered extension UI can follow changes to Facebook's interface language during the same session.
+<p>
+  The language is also resolved dynamically so newly rendered extension UI can
+  follow changes to Facebook's interface language during the same session.
+</p>
 
-### Previous Improvements
+<h2>📝 Previous Improvements</h2>
 
-#### v1.4.27
+<h3>v1.4.27</h3>
 
-- Fixed the Love reaction icon color in light mode
+<ul>
+  <li>Fixed the Love reaction icon color in light mode</li>
+</ul>
 
-#### v1.4.26
+<h3>v1.4.26</h3>
 
-- Improved light/dark theme matching
-- Improved Reel action alignment
-- Refresh now reloads data inside the existing modal instead of closing and reopening it
+<ul>
+  <li>Improved light/dark theme matching</li>
+  <li>Improved Reel action alignment</li>
+  <li>Refresh now reloads data inside the existing modal instead of closing and reopening it</li>
+</ul>
 
-#### v1.4.25
+<h3>v1.4.25</h3>
 
-- Added reliable Reel Share button detection
+<ul>
+  <li>Added reliable Facebook Reel Share button detection</li>
+</ul>
 
-#### v1.4.22
+<h3>v1.4.22</h3>
 
-- Added permanent privacy notice to the modal
+<ul>
+  <li>Added a permanent privacy notice to the modal</li>
+</ul>
 
-#### v1.4.21
+<h3>v1.4.21</h3>
 
-- Added group destination display
-- Added multilingual interface support
+<ul>
+  <li>Added group destination display</li>
+  <li>Added multilingual interface support</li>
+</ul>
 
-## Disclaimer
+<h2>ℹ️ Disclaimer</h2>
 
-Facebook Who Shared? is an independent browser extension and is not affiliated with, endorsed by, or sponsored by Meta Platforms, Inc. or Facebook.
+<p>
+  <strong>Facebook Who Shared?</strong> is an independent browser extension
+  and is not affiliated with, endorsed by, or sponsored by Meta Platforms, Inc.
+  or Facebook.
+</p>
 
-Facebook and related names and trademarks belong to their respective owners.
+<p>
+  Facebook and related names and trademarks belong to their respective owners.
+</p>
