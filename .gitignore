@@ -1,0 +1,8 @@
+# Signing keys - never commit
+*.pem
+# Built packages
+*.crx
+*.xpi
+*.zip
+snapshots/
+releases/

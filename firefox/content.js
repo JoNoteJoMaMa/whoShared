@@ -3,15 +3,48 @@
   if (window.__FB_VISIBLE_RESHARES_CONTENT_V03__) return;
   window.__FB_VISIBLE_RESHARES_CONTENT_V03__ = true;
 
+  // Release builds keep developer diagnostics disabled.
+  const DEBUG = false;
+
+  // Firefox:
+  // Inject pageBridge.js as a REAL page script instead of a MAIN-world
+  // WebExtension content script. Firefox's WebExtension MAIN world can expose
+  // Facebook objects through XrayWrapper, which breaks some of Facebook's
+  // module/React object operations.
+  //
+  // A web-accessible script element executes in Facebook's own JS realm.
+  const extensionRuntime =
+    globalThis.browser?.runtime ||
+    globalThis.chrome?.runtime ||
+    null;
+
+  if (!extensionRuntime?.getURL) {
+    DEBUG && console.error("[FBVR] Extension runtime API unavailable.");
+    return;
+  }
+
   const bridgeScript = document.createElement("script");
-  bridgeScript.src = chrome.runtime.getURL("pageBridge.js");
+  bridgeScript.src = extensionRuntime.getURL("pageBridge.js");
+  bridgeScript.async = false;
+  bridgeScript.dataset.fbvrPageBridge = "1";
   bridgeScript.onload = () => bridgeScript.remove();
+  bridgeScript.onerror = () => {
+    DEBUG && console.error("[FBVR] Could not inject Firefox page bridge.");
+    bridgeScript.remove();
+  };
   (document.head || document.documentElement).appendChild(bridgeScript);
 
   const pending = new Map();
   let requestSeq = 0;
 
-  const UI_TRANSLATIONS = {"en":{"title":"People who shared this","close":"Close","loadingShares":"Loading shared posts…","couldNotResolve":"Could not resolve this post.","resolveDetails":"Facebook exposed the Share control, but this card did not expose a usable post ID.","noVisibleReshares":"No visible shared posts were returned for this post.","privacyNotice":"Some posts may not appear here due to their privacy settings","failedLoadShares":"Failed to load shares.","mostRelevant":"Most relevant","newest":"Newest","allComments":"All comments","viewMoreCommentsFacebook":"View more comments on Facebook","viewMoreReplies":"View more replies","loading":"Loading…","loadingReplies":"Loading replies…","couldNotLoadReplies":"Could not load replies.","openSharedPost":"Open this shared post","openProfile":"Open {name}'s profile","public":"Public","restrictedAudience":"Friends / restricted audience","hoverLoadNames":"Hover to load names","andMore":"and {count} more","replied":"replied","reply":"reply","replies":"replies","viewMoreComments":"View {count} more comments","refresh":"Refresh","sharers":"Sharers"},"th":{"title":"ผู้ที่แชร์โพสต์นี้","close":"ปิด","loadingShares":"กำลังโหลดโพสต์ที่แชร์…","couldNotResolve":"ไม่สามารถระบุโพสต์นี้ได้","resolveDetails":"Facebook แสดงปุ่มแชร์ แต่การ์ดนี้ไม่มีรหัสโพสต์ที่ใช้งานได้","noVisibleReshares":"ไม่พบโพสต์ที่แชร์ซึ่งคุณสามารถดูได้","privacyNotice":"บางโพสต์อาจไม่แสดงที่นี่เนื่องจากการตั้งค่าความเป็นส่วนตัว","failedLoadShares":"โหลดการแชร์ไม่สำเร็จ","mostRelevant":"เกี่ยวข้องมากที่สุด","newest":"ใหม่ล่าสุด","allComments":"ความคิดเห็นทั้งหมด","viewMoreCommentsFacebook":"ดูความคิดเห็นเพิ่มเติมบน Facebook","viewMoreReplies":"ดูการตอบกลับเพิ่มเติม","loading":"กำลังโหลด…","loadingReplies":"กำลังโหลดการตอบกลับ…","couldNotLoadReplies":"โหลดการตอบกลับไม่สำเร็จ","openSharedPost":"เปิดโพสต์ที่แชร์นี้","openProfile":"เปิดโปรไฟล์ของ {name}","public":"สาธารณะ","restrictedAudience":"เพื่อน / ผู้ชมที่จำกัด","hoverLoadNames":"วางเมาส์เพื่อโหลดรายชื่อ","andMore":"และอีก {count} คน","replied":"ตอบกลับ","reply":"การตอบกลับ","replies":"การตอบกลับ","viewMoreComments":"ดูอีก {count} ความคิดเห็น","refresh":"รีเฟรช","sharers":"ผู้แชร์"},"es":{"title":"Personas que compartieron esto","close":"Cerrar","loadingShares":"Cargando publicaciones compartidas…","couldNotResolve":"No se pudo identificar esta publicación.","noVisibleReshares":"No se encontraron publicaciones compartidas visibles.","privacyNotice":"Es posible que algunas publicaciones no aparezcan aquí debido a su configuración de privacidad","failedLoadShares":"No se pudieron cargar las publicaciones compartidas.","mostRelevant":"Más relevantes","newest":"Más recientes","allComments":"Todos los comentarios","viewMoreCommentsFacebook":"Ver más comentarios en Facebook","viewMoreReplies":"Ver más respuestas","loading":"Cargando…","loadingReplies":"Cargando respuestas…","openSharedPost":"Abrir esta publicación compartida","openProfile":"Abrir el perfil de {name}","public":"Público","restrictedAudience":"Amigos / audiencia restringida","refresh":"Actualizar","sharers":"Compartieron"},"pt":{"title":"Pessoas que compartilharam isto","close":"Fechar","loadingShares":"Carregando publicações compartilhadas…","couldNotResolve":"Não foi possível identificar esta publicação.","noVisibleReshares":"Nenhuma publicação compartilhada visível foi encontrada.","privacyNotice":"Algumas publicações podem não aparecer aqui devido às configurações de privacidade","failedLoadShares":"Falha ao carregar compartilhamentos.","mostRelevant":"Mais relevantes","newest":"Mais recentes","allComments":"Todos os comentários","viewMoreCommentsFacebook":"Ver mais comentários no Facebook","viewMoreReplies":"Ver mais respostas","loading":"Carregando…","loadingReplies":"Carregando respostas…","openSharedPost":"Abrir esta publicação compartilhada","openProfile":"Abrir o perfil de {name}","public":"Público","restrictedAudience":"Amigos / público restrito","refresh":"Atualizar","sharers":"Compartilharam"},"fr":{"title":"Personnes ayant partagé ceci","close":"Fermer","loadingShares":"Chargement des publications partagées…","couldNotResolve":"Impossible d’identifier cette publication.","noVisibleReshares":"Aucune publication partagée visible n’a été trouvée.","privacyNotice":"Certaines publications peuvent ne pas apparaître ici en raison de leurs paramètres de confidentialité","failedLoadShares":"Impossible de charger les partages.","mostRelevant":"Les plus pertinents","newest":"Les plus récents","allComments":"Tous les commentaires","viewMoreCommentsFacebook":"Voir plus de commentaires sur Facebook","viewMoreReplies":"Voir plus de réponses","loading":"Chargement…","loadingReplies":"Chargement des réponses…","openSharedPost":"Ouvrir cette publication partagée","openProfile":"Ouvrir le profil de {name}","public":"Public","restrictedAudience":"Amis / audience restreinte","refresh":"Actualiser","sharers":"Partages"},"de":{"title":"Personen, die das geteilt haben","close":"Schließen","loadingShares":"Geteilte Beiträge werden geladen…","couldNotResolve":"Dieser Beitrag konnte nicht erkannt werden.","noVisibleReshares":"Keine sichtbaren geteilten Beiträge gefunden.","privacyNotice":"Einige Beiträge werden aufgrund ihrer Privatsphäre-Einstellungen möglicherweise nicht angezeigt","failedLoadShares":"Geteilte Beiträge konnten nicht geladen werden.","mostRelevant":"Relevanteste","newest":"Neueste","allComments":"Alle Kommentare","viewMoreCommentsFacebook":"Weitere Kommentare auf Facebook ansehen","viewMoreReplies":"Weitere Antworten ansehen","loading":"Wird geladen…","loadingReplies":"Antworten werden geladen…","openSharedPost":"Diesen geteilten Beitrag öffnen","openProfile":"Profil von {name} öffnen","public":"Öffentlich","restrictedAudience":"Freunde / eingeschränkte Zielgruppe","refresh":"Aktualisieren","sharers":"Geteilt von"},"it":{"title":"Persone che hanno condiviso","close":"Chiudi","loadingShares":"Caricamento dei post condivisi…","couldNotResolve":"Impossibile identificare questo post.","noVisibleReshares":"Nessun post condiviso visibile trovato.","privacyNotice":"Alcuni post potrebbero non apparire qui a causa delle impostazioni sulla privacy","failedLoadShares":"Impossibile caricare le condivisioni.","mostRelevant":"Più pertinenti","newest":"Più recenti","allComments":"Tutti i commenti","viewMoreReplies":"Visualizza altre risposte","loading":"Caricamento…","openSharedPost":"Apri questo post condiviso","public":"Pubblico","refresh":"Aggiorna","sharers":"Condivisioni"},"nl":{"title":"Mensen die dit hebben gedeeld","close":"Sluiten","loadingShares":"Gedeelde berichten laden…","couldNotResolve":"Dit bericht kon niet worden herkend.","noVisibleReshares":"Geen zichtbare gedeelde berichten gevonden.","privacyNotice":"Sommige berichten worden mogelijk niet weergegeven vanwege hun privacy-instellingen","failedLoadShares":"Delen kon niet worden geladen.","mostRelevant":"Meest relevant","newest":"Nieuwste","allComments":"Alle opmerkingen","viewMoreReplies":"Meer antwoorden bekijken","loading":"Laden…","openSharedPost":"Dit gedeelde bericht openen","public":"Openbaar","refresh":"Vernieuwen","sharers":"Delers"},"ru":{"title":"Кто поделился этой публикацией","close":"Закрыть","loadingShares":"Загрузка публикаций…","couldNotResolve":"Не удалось определить эту публикацию.","noVisibleReshares":"Доступные репосты не найдены.","privacyNotice":"Некоторые публикации могут не отображаться из-за настроек конфиденциальности","failedLoadShares":"Не удалось загрузить репосты.","mostRelevant":"Сначала актуальные","newest":"Сначала новые","allComments":"Все комментарии","viewMoreReplies":"Посмотреть больше ответов","loading":"Загрузка…","openSharedPost":"Открыть эту публикацию","public":"Доступно всем","refresh":"Обновить","sharers":"Поделились"},"uk":{"title":"Хто поділився цим дописом","close":"Закрити","loadingShares":"Завантаження поширених дописів…","couldNotResolve":"Не вдалося визначити цей допис.","noVisibleReshares":"Видимих поширених дописів не знайдено.","privacyNotice":"Деякі дописи можуть не відображатися через налаштування конфіденційності","failedLoadShares":"Не вдалося завантажити поширення.","mostRelevant":"Найактуальніші","newest":"Найновіші","allComments":"Усі коментарі","loading":"Завантаження…","public":"Публічно","refresh":"Оновити","sharers":"Поширили"},"pl":{"title":"Osoby, które udostępniły ten post","close":"Zamknij","loadingShares":"Ładowanie udostępnionych postów…","couldNotResolve":"Nie udało się rozpoznać tego posta.","noVisibleReshares":"Nie znaleziono widocznych udostępnionych postów.","privacyNotice":"Niektóre posty mogą się tutaj nie pojawić ze względu na ustawienia prywatności","failedLoadShares":"Nie udało się załadować udostępnień.","mostRelevant":"Najtrafniejsze","newest":"Najnowsze","allComments":"Wszystkie komentarze","loading":"Ładowanie…","public":"Publiczne","refresh":"Odśwież","sharers":"Udostępnili"},"tr":{"title":"Bunu paylaşan kişiler","close":"Kapat","loadingShares":"Paylaşılan gönderiler yükleniyor…","couldNotResolve":"Bu gönderi belirlenemedi.","noVisibleReshares":"Görülebilen paylaşılmış gönderi bulunamadı.","privacyNotice":"Gizlilik ayarları nedeniyle bazı gönderiler burada görünmeyebilir","failedLoadShares":"Paylaşımlar yüklenemedi.","mostRelevant":"En alakalı","newest":"En yeni","allComments":"Tüm yorumlar","loading":"Yükleniyor…","public":"Herkese açık","refresh":"Yenile","sharers":"Paylaşanlar"},"ar":{"title":"الأشخاص الذين شاركوا هذا المنشور","close":"إغلاق","loadingShares":"جارٍ تحميل المنشورات التي تمت مشاركتها…","couldNotResolve":"تعذر تحديد هذا المنشور.","noVisibleReshares":"لم يتم العثور على منشورات مشاركة مرئية.","privacyNotice":"قد لا تظهر بعض المنشورات هنا بسبب إعدادات الخصوصية الخاصة بها","failedLoadShares":"تعذر تحميل المشاركات.","mostRelevant":"الأكثر صلة","newest":"الأحدث","allComments":"كل التعليقات","loading":"جارٍ التحميل…","public":"عام","refresh":"تحديث","sharers":"المشاركون"},"hi":{"title":"इसे साझा करने वाले लोग","close":"बंद करें","loadingShares":"साझा पोस्ट लोड हो रही हैं…","couldNotResolve":"इस पोस्ट की पहचान नहीं हो सकी।","noVisibleReshares":"कोई दिखाई देने वाली साझा पोस्ट नहीं मिली।","privacyNotice":"गोपनीयता सेटिंग के कारण कुछ पोस्ट यहाँ दिखाई नहीं दे सकती हैं","failedLoadShares":"शेयर लोड नहीं हो सके।","mostRelevant":"सबसे प्रासंगिक","newest":"नवीनतम","allComments":"सभी टिप्पणियाँ","loading":"लोड हो रहा है…","public":"सार्वजनिक","refresh":"रीफ़्रेश करें","sharers":"शेयर करने वाले"},"id":{"title":"Orang yang membagikan ini","close":"Tutup","loadingShares":"Memuat postingan yang dibagikan…","couldNotResolve":"Postingan ini tidak dapat dikenali.","noVisibleReshares":"Tidak ada postingan bagikan yang terlihat.","privacyNotice":"Beberapa postingan mungkin tidak muncul di sini karena pengaturan privasinya","failedLoadShares":"Gagal memuat bagikan.","mostRelevant":"Paling relevan","newest":"Terbaru","allComments":"Semua komentar","viewMoreCommentsFacebook":"Lihat komentar lainnya di Facebook","viewMoreReplies":"Lihat balasan lainnya","loading":"Memuat…","loadingReplies":"Memuat balasan…","openSharedPost":"Buka postingan yang dibagikan ini","openProfile":"Buka profil {name}","public":"Publik","restrictedAudience":"Teman / pemirsa terbatas","refresh":"Muat ulang","sharers":"Pembagi"},"ms":{"title":"Orang yang berkongsi ini","close":"Tutup","loadingShares":"Memuatkan siaran yang dikongsi…","couldNotResolve":"Siaran ini tidak dapat dikenal pasti.","noVisibleReshares":"Tiada siaran kongsi yang boleh dilihat.","privacyNotice":"Sesetengah siaran mungkin tidak muncul di sini kerana tetapan privasinya","failedLoadShares":"Gagal memuatkan perkongsian.","mostRelevant":"Paling relevan","newest":"Terbaharu","allComments":"Semua komen","loading":"Memuatkan…","public":"Awam","refresh":"Muat semula","sharers":"Pengongsi"},"vi":{"title":"Những người đã chia sẻ bài viết này","close":"Đóng","loadingShares":"Đang tải các bài viết được chia sẻ…","couldNotResolve":"Không thể xác định bài viết này.","noVisibleReshares":"Không có bài chia sẻ nào hiển thị.","privacyNotice":"Một số bài viết có thể không xuất hiện ở đây do cài đặt quyền riêng tư","failedLoadShares":"Không thể tải các lượt chia sẻ.","mostRelevant":"Phù hợp nhất","newest":"Mới nhất","allComments":"Tất cả bình luận","viewMoreCommentsFacebook":"Xem thêm bình luận trên Facebook","viewMoreReplies":"Xem thêm phản hồi","loading":"Đang tải…","loadingReplies":"Đang tải phản hồi…","openSharedPost":"Mở bài viết đã chia sẻ này","openProfile":"Mở trang cá nhân của {name}","public":"Công khai","restrictedAudience":"Bạn bè / đối tượng bị giới hạn","refresh":"Làm mới","sharers":"Người chia sẻ"},"ja":{"title":"この投稿をシェアした人","close":"閉じる","loadingShares":"シェアされた投稿を読み込み中…","couldNotResolve":"この投稿を特定できませんでした。","noVisibleReshares":"表示できるシェア投稿はありません。","privacyNotice":"プライバシー設定により、一部の投稿がここに表示されない場合があります","failedLoadShares":"シェアを読み込めませんでした。","mostRelevant":"関連度の高い順","newest":"新しい順","allComments":"すべてのコメント","viewMoreCommentsFacebook":"Facebookでさらにコメントを見る","viewMoreReplies":"返信をさらに表示","loading":"読み込み中…","loadingReplies":"返信を読み込み中…","openSharedPost":"このシェア投稿を開く","openProfile":"{name}のプロフィールを開く","public":"公開","restrictedAudience":"友達 / 制限された共有範囲","refresh":"更新","sharers":"シェアした人"},"ko":{"title":"이 게시물을 공유한 사람","close":"닫기","loadingShares":"공유된 게시물 불러오는 중…","couldNotResolve":"이 게시물을 확인할 수 없습니다.","noVisibleReshares":"표시할 수 있는 공유 게시물이 없습니다.","privacyNotice":"공개 범위 설정에 따라 일부 게시물이 여기에 표시되지 않을 수 있습니다","failedLoadShares":"공유를 불러오지 못했습니다.","mostRelevant":"관련성 높은 순","newest":"최신순","allComments":"모든 댓글","viewMoreCommentsFacebook":"Facebook에서 댓글 더 보기","viewMoreReplies":"답글 더 보기","loading":"불러오는 중…","loadingReplies":"답글 불러오는 중…","openSharedPost":"이 공유 게시물 열기","openProfile":"{name}님의 프로필 열기","public":"전체 공개","restrictedAudience":"친구 / 제한된 공개 범위","refresh":"새로고침","sharers":"공유한 사람"},"zh-cn":{"title":"分享了此帖的人","close":"关闭","loadingShares":"正在加载分享的帖子…","couldNotResolve":"无法识别此帖子。","noVisibleReshares":"没有可见的分享帖子。","privacyNotice":"由于隐私设置，某些帖子可能不会显示在这里","failedLoadShares":"无法加载分享内容。","mostRelevant":"最相关","newest":"最新","allComments":"所有评论","viewMoreCommentsFacebook":"在 Facebook 上查看更多评论","viewMoreReplies":"查看更多回复","loading":"正在加载…","loadingReplies":"正在加载回复…","openSharedPost":"打开这条分享帖子","openProfile":"打开 {name} 的个人主页","public":"公开","restrictedAudience":"好友 / 受限受众","refresh":"刷新","sharers":"分享者"},"zh-tw":{"title":"分享這則貼文的人","close":"關閉","loadingShares":"正在載入分享的貼文…","couldNotResolve":"無法辨識這則貼文。","noVisibleReshares":"沒有可顯示的分享貼文。","privacyNotice":"由於隱私設定，部分貼文可能不會顯示在這裡","failedLoadShares":"無法載入分享內容。","mostRelevant":"最相關","newest":"最新","allComments":"所有留言","viewMoreCommentsFacebook":"在 Facebook 查看更多留言","viewMoreReplies":"查看更多回覆","loading":"載入中…","loadingReplies":"正在載入回覆…","openSharedPost":"開啟這則分享貼文","openProfile":"開啟 {name} 的個人檔案","public":"公開","restrictedAudience":"朋友 / 受限對象","refresh":"重新整理","sharers":"分享者"},"fil":{"title":"Mga taong nagbahagi nito","close":"Isara","loadingShares":"Nilo-load ang mga ibinahaging post…","couldNotResolve":"Hindi matukoy ang post na ito.","noVisibleReshares":"Walang nakitang ibinahaging post na maaaring makita.","privacyNotice":"Maaaring hindi lumitaw dito ang ilang post dahil sa kanilang privacy settings","failedLoadShares":"Hindi ma-load ang mga share.","mostRelevant":"Pinakanauugnay","newest":"Pinakabago","allComments":"Lahat ng komento","loading":"Naglo-load…","public":"Pampubliko","refresh":"I-refresh","sharers":"Nagbahagi"},"sv":{"title":"Personer som delade detta","close":"Stäng","loadingShares":"Läser in delade inlägg…","couldNotResolve":"Det gick inte att identifiera inlägget.","noVisibleReshares":"Inga synliga delade inlägg hittades.","privacyNotice":"Vissa inlägg kanske inte visas här på grund av sina sekretessinställningar","failedLoadShares":"Det gick inte att läsa in delningar.","mostRelevant":"Mest relevanta","newest":"Nyaste","allComments":"Alla kommentarer","loading":"Läser in…","public":"Offentligt","refresh":"Uppdatera","sharers":"Delare"},"no":{"title":"Personer som delte dette","close":"Lukk","loadingShares":"Laster delte innlegg…","couldNotResolve":"Kunne ikke identifisere dette innlegget.","noVisibleReshares":"Ingen synlige delte innlegg ble funnet.","privacyNotice":"Enkelte innlegg vises kanskje ikke her på grunn av personverninnstillingene","failedLoadShares":"Kunne ikke laste delinger.","mostRelevant":"Mest relevante","newest":"Nyeste","allComments":"Alle kommentarer","loading":"Laster…","public":"Offentlig","refresh":"Oppdater","sharers":"Delere"},"da":{"title":"Personer, der delte dette","close":"Luk","loadingShares":"Indlæser delte opslag…","couldNotResolve":"Opslaget kunne ikke identificeres.","noVisibleReshares":"Der blev ikke fundet synlige delte opslag.","privacyNotice":"Nogle opslag vises muligvis ikke her på grund af deres privatindstillinger","failedLoadShares":"Delinger kunne ikke indlæses.","mostRelevant":"Mest relevante","newest":"Nyeste","allComments":"Alle kommentarer","loading":"Indlæser…","public":"Offentligt","refresh":"Opdater","sharers":"Delere"},"fi":{"title":"Tämän jakaneet henkilöt","close":"Sulje","loadingShares":"Ladataan jaettuja julkaisuja…","couldNotResolve":"Tätä julkaisua ei voitu tunnistaa.","noVisibleReshares":"Näkyviä jaettuja julkaisuja ei löytynyt.","privacyNotice":"Jotkin julkaisut eivät ehkä näy tässä yksityisyysasetusten vuoksi","failedLoadShares":"Jakoja ei voitu ladata.","mostRelevant":"Osuvimmat","newest":"Uusimmat","allComments":"Kaikki kommentit","loading":"Ladataan…","public":"Julkinen","refresh":"Päivitä","sharers":"Jakajat"},"cs":{"title":"Lidé, kteří to sdíleli","close":"Zavřít","loadingShares":"Načítání sdílených příspěvků…","couldNotResolve":"Tento příspěvek se nepodařilo určit.","noVisibleReshares":"Nebyly nalezeny žádné viditelné sdílené příspěvky.","privacyNotice":"Některé příspěvky se zde nemusí zobrazit kvůli nastavení soukromí","failedLoadShares":"Sdílení se nepodařilo načíst.","mostRelevant":"Nejrelevantnější","newest":"Nejnovější","allComments":"Všechny komentáře","loading":"Načítání…","public":"Veřejné","refresh":"Obnovit","sharers":"Sdílející"},"ro":{"title":"Persoanele care au distribuit","close":"Închide","loadingShares":"Se încarcă postările distribuite…","couldNotResolve":"Această postare nu a putut fi identificată.","noVisibleReshares":"Nu au fost găsite postări distribuite vizibile.","privacyNotice":"Este posibil ca unele postări să nu apară aici din cauza setărilor de confidențialitate","failedLoadShares":"Distribuirile nu au putut fi încărcate.","mostRelevant":"Cele mai relevante","newest":"Cele mai noi","allComments":"Toate comentariile","loading":"Se încarcă…","public":"Public","refresh":"Reîmprospătează","sharers":"Distribuiri"},"hu":{"title":"Akik megosztották ezt","close":"Bezárás","loadingShares":"Megosztott bejegyzések betöltése…","couldNotResolve":"A bejegyzés nem azonosítható.","noVisibleReshares":"Nem találhatók látható megosztott bejegyzések.","privacyNotice":"Egyes bejegyzések az adatvédelmi beállításaik miatt nem jelenhetnek meg itt","failedLoadShares":"A megosztások betöltése nem sikerült.","mostRelevant":"Legrelevánsabb","newest":"Legújabb","allComments":"Összes hozzászólás","loading":"Betöltés…","public":"Nyilvános","refresh":"Frissítés","sharers":"Megosztók"},"el":{"title":"Άτομα που το κοινοποίησαν","close":"Κλείσιμο","loadingShares":"Φόρτωση κοινοποιημένων δημοσιεύσεων…","couldNotResolve":"Δεν ήταν δυνατή η αναγνώριση αυτής της δημοσίευσης.","noVisibleReshares":"Δεν βρέθηκαν ορατές κοινοποιημένες δημοσιεύσεις.","privacyNotice":"Ορισμένες δημοσιεύσεις ενδέχεται να μην εμφανίζονται εδώ λόγω των ρυθμίσεων απορρήτου","failedLoadShares":"Δεν ήταν δυνατή η φόρτωση των κοινοποιήσεων.","mostRelevant":"Πιο σχετικά","newest":"Νεότερα","allComments":"Όλα τα σχόλια","loading":"Φόρτωση…","public":"Δημόσιο","refresh":"Ανανέωση","sharers":"Κοινοποιήσεις"}};
+  // Track Facebook SPA navigation separately from a hard page load.
+  // A Reel opened directly by URL is already known to work correctly in
+  // v1.4.34; the special path below is only for Feed -> full-screen Reel.
+  let fbvrLastURL = location.href;
+  let fbvrReelEnteredViaSpa = false;
+  let fbvrNavigationGeneration = 0;
+
+  const UI_TRANSLATIONS = {"en":{"retry":"Retry","title":"People who shared this","close":"Close","loadingShares":"Loading shared posts…","couldNotResolve":"Could not resolve this post.","resolveDetails":"Facebook exposed the Share control, but this card did not expose a usable post ID.","noVisibleReshares":"No visible shared posts were returned for this post.","privacyNotice":"Some posts may not appear here due to their privacy settings","failedLoadShares":"Failed to load shares.","mostRelevant":"Most relevant","newest":"Newest","allComments":"All comments","viewMoreCommentsFacebook":"View more comments on Facebook","viewMoreReplies":"View more replies","loading":"Loading…","loadingReplies":"Loading replies…","couldNotLoadReplies":"Could not load replies.","openSharedPost":"Open this shared post","openProfile":"Open {name}'s profile","public":"Public","restrictedAudience":"Friends / restricted audience","hoverLoadNames":"Hover to load names","andMore":"and {count} more","replied":"replied","reply":"reply","replies":"replies","viewMoreComments":"View {count} more comments","refresh":"Refresh","sharers":"Sharers"},"th":{"retry":"\u0e25\u0e2d\u0e07\u0e2d\u0e35\u0e01\u0e04\u0e23\u0e31\u0e49\u0e07","title":"ผู้ที่แชร์โพสต์นี้","close":"ปิด","loadingShares":"กำลังโหลดโพสต์ที่แชร์…","couldNotResolve":"ไม่สามารถระบุโพสต์นี้ได้","resolveDetails":"Facebook แสดงปุ่มแชร์ แต่การ์ดนี้ไม่มีรหัสโพสต์ที่ใช้งานได้","noVisibleReshares":"ไม่พบโพสต์ที่แชร์ซึ่งคุณสามารถดูได้","privacyNotice":"บางโพสต์อาจไม่แสดงที่นี่เนื่องจากการตั้งค่าความเป็นส่วนตัว","failedLoadShares":"โหลดการแชร์ไม่สำเร็จ","mostRelevant":"เกี่ยวข้องมากที่สุด","newest":"ใหม่ล่าสุด","allComments":"ความคิดเห็นทั้งหมด","viewMoreCommentsFacebook":"ดูความคิดเห็นเพิ่มเติมบน Facebook","viewMoreReplies":"ดูการตอบกลับเพิ่มเติม","loading":"กำลังโหลด…","loadingReplies":"กำลังโหลดการตอบกลับ…","couldNotLoadReplies":"โหลดการตอบกลับไม่สำเร็จ","openSharedPost":"เปิดโพสต์ที่แชร์นี้","openProfile":"เปิดโปรไฟล์ของ {name}","public":"สาธารณะ","restrictedAudience":"เพื่อน / ผู้ชมที่จำกัด","hoverLoadNames":"วางเมาส์เพื่อโหลดรายชื่อ","andMore":"และอีก {count} คน","replied":"ตอบกลับ","reply":"การตอบกลับ","replies":"การตอบกลับ","viewMoreComments":"ดูอีก {count} ความคิดเห็น","refresh":"รีเฟรช","sharers":"ผู้แชร์"},"es":{"title":"Personas que compartieron esto","close":"Cerrar","loadingShares":"Cargando publicaciones compartidas…","couldNotResolve":"No se pudo identificar esta publicación.","noVisibleReshares":"No se encontraron publicaciones compartidas visibles.","privacyNotice":"Es posible que algunas publicaciones no aparezcan aquí debido a su configuración de privacidad","failedLoadShares":"No se pudieron cargar las publicaciones compartidas.","mostRelevant":"Más relevantes","newest":"Más recientes","allComments":"Todos los comentarios","viewMoreCommentsFacebook":"Ver más comentarios en Facebook","viewMoreReplies":"Ver más respuestas","loading":"Cargando…","loadingReplies":"Cargando respuestas…","openSharedPost":"Abrir esta publicación compartida","openProfile":"Abrir el perfil de {name}","public":"Público","restrictedAudience":"Amigos / audiencia restringida","refresh":"Actualizar","sharers":"Compartieron"},"pt":{"title":"Pessoas que compartilharam isto","close":"Fechar","loadingShares":"Carregando publicações compartilhadas…","couldNotResolve":"Não foi possível identificar esta publicação.","noVisibleReshares":"Nenhuma publicação compartilhada visível foi encontrada.","privacyNotice":"Algumas publicações podem não aparecer aqui devido às configurações de privacidade","failedLoadShares":"Falha ao carregar compartilhamentos.","mostRelevant":"Mais relevantes","newest":"Mais recentes","allComments":"Todos os comentários","viewMoreCommentsFacebook":"Ver mais comentários no Facebook","viewMoreReplies":"Ver mais respostas","loading":"Carregando…","loadingReplies":"Carregando respostas…","openSharedPost":"Abrir esta publicação compartilhada","openProfile":"Abrir o perfil de {name}","public":"Público","restrictedAudience":"Amigos / público restrito","refresh":"Atualizar","sharers":"Compartilharam"},"fr":{"title":"Personnes ayant partagé ceci","close":"Fermer","loadingShares":"Chargement des publications partagées…","couldNotResolve":"Impossible d’identifier cette publication.","noVisibleReshares":"Aucune publication partagée visible n’a été trouvée.","privacyNotice":"Certaines publications peuvent ne pas apparaître ici en raison de leurs paramètres de confidentialité","failedLoadShares":"Impossible de charger les partages.","mostRelevant":"Les plus pertinents","newest":"Les plus récents","allComments":"Tous les commentaires","viewMoreCommentsFacebook":"Voir plus de commentaires sur Facebook","viewMoreReplies":"Voir plus de réponses","loading":"Chargement…","loadingReplies":"Chargement des réponses…","openSharedPost":"Ouvrir cette publication partagée","openProfile":"Ouvrir le profil de {name}","public":"Public","restrictedAudience":"Amis / audience restreinte","refresh":"Actualiser","sharers":"Partages"},"de":{"title":"Personen, die das geteilt haben","close":"Schließen","loadingShares":"Geteilte Beiträge werden geladen…","couldNotResolve":"Dieser Beitrag konnte nicht erkannt werden.","noVisibleReshares":"Keine sichtbaren geteilten Beiträge gefunden.","privacyNotice":"Einige Beiträge werden aufgrund ihrer Privatsphäre-Einstellungen möglicherweise nicht angezeigt","failedLoadShares":"Geteilte Beiträge konnten nicht geladen werden.","mostRelevant":"Relevanteste","newest":"Neueste","allComments":"Alle Kommentare","viewMoreCommentsFacebook":"Weitere Kommentare auf Facebook ansehen","viewMoreReplies":"Weitere Antworten ansehen","loading":"Wird geladen…","loadingReplies":"Antworten werden geladen…","openSharedPost":"Diesen geteilten Beitrag öffnen","openProfile":"Profil von {name} öffnen","public":"Öffentlich","restrictedAudience":"Freunde / eingeschränkte Zielgruppe","refresh":"Aktualisieren","sharers":"Geteilt von"},"it":{"title":"Persone che hanno condiviso","close":"Chiudi","loadingShares":"Caricamento dei post condivisi…","couldNotResolve":"Impossibile identificare questo post.","noVisibleReshares":"Nessun post condiviso visibile trovato.","privacyNotice":"Alcuni post potrebbero non apparire qui a causa delle impostazioni sulla privacy","failedLoadShares":"Impossibile caricare le condivisioni.","mostRelevant":"Più pertinenti","newest":"Più recenti","allComments":"Tutti i commenti","viewMoreReplies":"Visualizza altre risposte","loading":"Caricamento…","openSharedPost":"Apri questo post condiviso","public":"Pubblico","refresh":"Aggiorna","sharers":"Condivisioni"},"nl":{"title":"Mensen die dit hebben gedeeld","close":"Sluiten","loadingShares":"Gedeelde berichten laden…","couldNotResolve":"Dit bericht kon niet worden herkend.","noVisibleReshares":"Geen zichtbare gedeelde berichten gevonden.","privacyNotice":"Sommige berichten worden mogelijk niet weergegeven vanwege hun privacy-instellingen","failedLoadShares":"Delen kon niet worden geladen.","mostRelevant":"Meest relevant","newest":"Nieuwste","allComments":"Alle opmerkingen","viewMoreReplies":"Meer antwoorden bekijken","loading":"Laden…","openSharedPost":"Dit gedeelde bericht openen","public":"Openbaar","refresh":"Vernieuwen","sharers":"Delers"},"ru":{"title":"Кто поделился этой публикацией","close":"Закрыть","loadingShares":"Загрузка публикаций…","couldNotResolve":"Не удалось определить эту публикацию.","noVisibleReshares":"Доступные репосты не найдены.","privacyNotice":"Некоторые публикации могут не отображаться из-за настроек конфиденциальности","failedLoadShares":"Не удалось загрузить репосты.","mostRelevant":"Сначала актуальные","newest":"Сначала новые","allComments":"Все комментарии","viewMoreReplies":"Посмотреть больше ответов","loading":"Загрузка…","openSharedPost":"Открыть эту публикацию","public":"Доступно всем","refresh":"Обновить","sharers":"Поделились"},"uk":{"title":"Хто поділився цим дописом","close":"Закрити","loadingShares":"Завантаження поширених дописів…","couldNotResolve":"Не вдалося визначити цей допис.","noVisibleReshares":"Видимих поширених дописів не знайдено.","privacyNotice":"Деякі дописи можуть не відображатися через налаштування конфіденційності","failedLoadShares":"Не вдалося завантажити поширення.","mostRelevant":"Найактуальніші","newest":"Найновіші","allComments":"Усі коментарі","loading":"Завантаження…","public":"Публічно","refresh":"Оновити","sharers":"Поширили"},"pl":{"title":"Osoby, które udostępniły ten post","close":"Zamknij","loadingShares":"Ładowanie udostępnionych postów…","couldNotResolve":"Nie udało się rozpoznać tego posta.","noVisibleReshares":"Nie znaleziono widocznych udostępnionych postów.","privacyNotice":"Niektóre posty mogą się tutaj nie pojawić ze względu na ustawienia prywatności","failedLoadShares":"Nie udało się załadować udostępnień.","mostRelevant":"Najtrafniejsze","newest":"Najnowsze","allComments":"Wszystkie komentarze","loading":"Ładowanie…","public":"Publiczne","refresh":"Odśwież","sharers":"Udostępnili"},"tr":{"title":"Bunu paylaşan kişiler","close":"Kapat","loadingShares":"Paylaşılan gönderiler yükleniyor…","couldNotResolve":"Bu gönderi belirlenemedi.","noVisibleReshares":"Görülebilen paylaşılmış gönderi bulunamadı.","privacyNotice":"Gizlilik ayarları nedeniyle bazı gönderiler burada görünmeyebilir","failedLoadShares":"Paylaşımlar yüklenemedi.","mostRelevant":"En alakalı","newest":"En yeni","allComments":"Tüm yorumlar","loading":"Yükleniyor…","public":"Herkese açık","refresh":"Yenile","sharers":"Paylaşanlar"},"ar":{"title":"الأشخاص الذين شاركوا هذا المنشور","close":"إغلاق","loadingShares":"جارٍ تحميل المنشورات التي تمت مشاركتها…","couldNotResolve":"تعذر تحديد هذا المنشور.","noVisibleReshares":"لم يتم العثور على منشورات مشاركة مرئية.","privacyNotice":"قد لا تظهر بعض المنشورات هنا بسبب إعدادات الخصوصية الخاصة بها","failedLoadShares":"تعذر تحميل المشاركات.","mostRelevant":"الأكثر صلة","newest":"الأحدث","allComments":"كل التعليقات","loading":"جارٍ التحميل…","public":"عام","refresh":"تحديث","sharers":"المشاركون"},"hi":{"title":"इसे साझा करने वाले लोग","close":"बंद करें","loadingShares":"साझा पोस्ट लोड हो रही हैं…","couldNotResolve":"इस पोस्ट की पहचान नहीं हो सकी।","noVisibleReshares":"कोई दिखाई देने वाली साझा पोस्ट नहीं मिली।","privacyNotice":"गोपनीयता सेटिंग के कारण कुछ पोस्ट यहाँ दिखाई नहीं दे सकती हैं","failedLoadShares":"शेयर लोड नहीं हो सके।","mostRelevant":"सबसे प्रासंगिक","newest":"नवीनतम","allComments":"सभी टिप्पणियाँ","loading":"लोड हो रहा है…","public":"सार्वजनिक","refresh":"रीफ़्रेश करें","sharers":"शेयर करने वाले"},"id":{"title":"Orang yang membagikan ini","close":"Tutup","loadingShares":"Memuat postingan yang dibagikan…","couldNotResolve":"Postingan ini tidak dapat dikenali.","noVisibleReshares":"Tidak ada postingan bagikan yang terlihat.","privacyNotice":"Beberapa postingan mungkin tidak muncul di sini karena pengaturan privasinya","failedLoadShares":"Gagal memuat bagikan.","mostRelevant":"Paling relevan","newest":"Terbaru","allComments":"Semua komentar","viewMoreCommentsFacebook":"Lihat komentar lainnya di Facebook","viewMoreReplies":"Lihat balasan lainnya","loading":"Memuat…","loadingReplies":"Memuat balasan…","openSharedPost":"Buka postingan yang dibagikan ini","openProfile":"Buka profil {name}","public":"Publik","restrictedAudience":"Teman / pemirsa terbatas","refresh":"Muat ulang","sharers":"Pembagi"},"ms":{"title":"Orang yang berkongsi ini","close":"Tutup","loadingShares":"Memuatkan siaran yang dikongsi…","couldNotResolve":"Siaran ini tidak dapat dikenal pasti.","noVisibleReshares":"Tiada siaran kongsi yang boleh dilihat.","privacyNotice":"Sesetengah siaran mungkin tidak muncul di sini kerana tetapan privasinya","failedLoadShares":"Gagal memuatkan perkongsian.","mostRelevant":"Paling relevan","newest":"Terbaharu","allComments":"Semua komen","loading":"Memuatkan…","public":"Awam","refresh":"Muat semula","sharers":"Pengongsi"},"vi":{"title":"Những người đã chia sẻ bài viết này","close":"Đóng","loadingShares":"Đang tải các bài viết được chia sẻ…","couldNotResolve":"Không thể xác định bài viết này.","noVisibleReshares":"Không có bài chia sẻ nào hiển thị.","privacyNotice":"Một số bài viết có thể không xuất hiện ở đây do cài đặt quyền riêng tư","failedLoadShares":"Không thể tải các lượt chia sẻ.","mostRelevant":"Phù hợp nhất","newest":"Mới nhất","allComments":"Tất cả bình luận","viewMoreCommentsFacebook":"Xem thêm bình luận trên Facebook","viewMoreReplies":"Xem thêm phản hồi","loading":"Đang tải…","loadingReplies":"Đang tải phản hồi…","openSharedPost":"Mở bài viết đã chia sẻ này","openProfile":"Mở trang cá nhân của {name}","public":"Công khai","restrictedAudience":"Bạn bè / đối tượng bị giới hạn","refresh":"Làm mới","sharers":"Người chia sẻ"},"ja":{"title":"この投稿をシェアした人","close":"閉じる","loadingShares":"シェアされた投稿を読み込み中…","couldNotResolve":"この投稿を特定できませんでした。","noVisibleReshares":"表示できるシェア投稿はありません。","privacyNotice":"プライバシー設定により、一部の投稿がここに表示されない場合があります","failedLoadShares":"シェアを読み込めませんでした。","mostRelevant":"関連度の高い順","newest":"新しい順","allComments":"すべてのコメント","viewMoreCommentsFacebook":"Facebookでさらにコメントを見る","viewMoreReplies":"返信をさらに表示","loading":"読み込み中…","loadingReplies":"返信を読み込み中…","openSharedPost":"このシェア投稿を開く","openProfile":"{name}のプロフィールを開く","public":"公開","restrictedAudience":"友達 / 制限された共有範囲","refresh":"更新","sharers":"シェアした人"},"ko":{"title":"이 게시물을 공유한 사람","close":"닫기","loadingShares":"공유된 게시물 불러오는 중…","couldNotResolve":"이 게시물을 확인할 수 없습니다.","noVisibleReshares":"표시할 수 있는 공유 게시물이 없습니다.","privacyNotice":"공개 범위 설정에 따라 일부 게시물이 여기에 표시되지 않을 수 있습니다","failedLoadShares":"공유를 불러오지 못했습니다.","mostRelevant":"관련성 높은 순","newest":"최신순","allComments":"모든 댓글","viewMoreCommentsFacebook":"Facebook에서 댓글 더 보기","viewMoreReplies":"답글 더 보기","loading":"불러오는 중…","loadingReplies":"답글 불러오는 중…","openSharedPost":"이 공유 게시물 열기","openProfile":"{name}님의 프로필 열기","public":"전체 공개","restrictedAudience":"친구 / 제한된 공개 범위","refresh":"새로고침","sharers":"공유한 사람"},"zh-cn":{"title":"分享了此帖的人","close":"关闭","loadingShares":"正在加载分享的帖子…","couldNotResolve":"无法识别此帖子。","noVisibleReshares":"没有可见的分享帖子。","privacyNotice":"由于隐私设置，某些帖子可能不会显示在这里","failedLoadShares":"无法加载分享内容。","mostRelevant":"最相关","newest":"最新","allComments":"所有评论","viewMoreCommentsFacebook":"在 Facebook 上查看更多评论","viewMoreReplies":"查看更多回复","loading":"正在加载…","loadingReplies":"正在加载回复…","openSharedPost":"打开这条分享帖子","openProfile":"打开 {name} 的个人主页","public":"公开","restrictedAudience":"好友 / 受限受众","refresh":"刷新","sharers":"分享者"},"zh-tw":{"title":"分享這則貼文的人","close":"關閉","loadingShares":"正在載入分享的貼文…","couldNotResolve":"無法辨識這則貼文。","noVisibleReshares":"沒有可顯示的分享貼文。","privacyNotice":"由於隱私設定，部分貼文可能不會顯示在這裡","failedLoadShares":"無法載入分享內容。","mostRelevant":"最相關","newest":"最新","allComments":"所有留言","viewMoreCommentsFacebook":"在 Facebook 查看更多留言","viewMoreReplies":"查看更多回覆","loading":"載入中…","loadingReplies":"正在載入回覆…","openSharedPost":"開啟這則分享貼文","openProfile":"開啟 {name} 的個人檔案","public":"公開","restrictedAudience":"朋友 / 受限對象","refresh":"重新整理","sharers":"分享者"},"fil":{"title":"Mga taong nagbahagi nito","close":"Isara","loadingShares":"Nilo-load ang mga ibinahaging post…","couldNotResolve":"Hindi matukoy ang post na ito.","noVisibleReshares":"Walang nakitang ibinahaging post na maaaring makita.","privacyNotice":"Maaaring hindi lumitaw dito ang ilang post dahil sa kanilang privacy settings","failedLoadShares":"Hindi ma-load ang mga share.","mostRelevant":"Pinakanauugnay","newest":"Pinakabago","allComments":"Lahat ng komento","loading":"Naglo-load…","public":"Pampubliko","refresh":"I-refresh","sharers":"Nagbahagi"},"sv":{"title":"Personer som delade detta","close":"Stäng","loadingShares":"Läser in delade inlägg…","couldNotResolve":"Det gick inte att identifiera inlägget.","noVisibleReshares":"Inga synliga delade inlägg hittades.","privacyNotice":"Vissa inlägg kanske inte visas här på grund av sina sekretessinställningar","failedLoadShares":"Det gick inte att läsa in delningar.","mostRelevant":"Mest relevanta","newest":"Nyaste","allComments":"Alla kommentarer","loading":"Läser in…","public":"Offentligt","refresh":"Uppdatera","sharers":"Delare"},"no":{"title":"Personer som delte dette","close":"Lukk","loadingShares":"Laster delte innlegg…","couldNotResolve":"Kunne ikke identifisere dette innlegget.","noVisibleReshares":"Ingen synlige delte innlegg ble funnet.","privacyNotice":"Enkelte innlegg vises kanskje ikke her på grunn av personverninnstillingene","failedLoadShares":"Kunne ikke laste delinger.","mostRelevant":"Mest relevante","newest":"Nyeste","allComments":"Alle kommentarer","loading":"Laster…","public":"Offentlig","refresh":"Oppdater","sharers":"Delere"},"da":{"title":"Personer, der delte dette","close":"Luk","loadingShares":"Indlæser delte opslag…","couldNotResolve":"Opslaget kunne ikke identificeres.","noVisibleReshares":"Der blev ikke fundet synlige delte opslag.","privacyNotice":"Nogle opslag vises muligvis ikke her på grund af deres privatindstillinger","failedLoadShares":"Delinger kunne ikke indlæses.","mostRelevant":"Mest relevante","newest":"Nyeste","allComments":"Alle kommentarer","loading":"Indlæser…","public":"Offentligt","refresh":"Opdater","sharers":"Delere"},"fi":{"title":"Tämän jakaneet henkilöt","close":"Sulje","loadingShares":"Ladataan jaettuja julkaisuja…","couldNotResolve":"Tätä julkaisua ei voitu tunnistaa.","noVisibleReshares":"Näkyviä jaettuja julkaisuja ei löytynyt.","privacyNotice":"Jotkin julkaisut eivät ehkä näy tässä yksityisyysasetusten vuoksi","failedLoadShares":"Jakoja ei voitu ladata.","mostRelevant":"Osuvimmat","newest":"Uusimmat","allComments":"Kaikki kommentit","loading":"Ladataan…","public":"Julkinen","refresh":"Päivitä","sharers":"Jakajat"},"cs":{"title":"Lidé, kteří to sdíleli","close":"Zavřít","loadingShares":"Načítání sdílených příspěvků…","couldNotResolve":"Tento příspěvek se nepodařilo určit.","noVisibleReshares":"Nebyly nalezeny žádné viditelné sdílené příspěvky.","privacyNotice":"Některé příspěvky se zde nemusí zobrazit kvůli nastavení soukromí","failedLoadShares":"Sdílení se nepodařilo načíst.","mostRelevant":"Nejrelevantnější","newest":"Nejnovější","allComments":"Všechny komentáře","loading":"Načítání…","public":"Veřejné","refresh":"Obnovit","sharers":"Sdílející"},"ro":{"title":"Persoanele care au distribuit","close":"Închide","loadingShares":"Se încarcă postările distribuite…","couldNotResolve":"Această postare nu a putut fi identificată.","noVisibleReshares":"Nu au fost găsite postări distribuite vizibile.","privacyNotice":"Este posibil ca unele postări să nu apară aici din cauza setărilor de confidențialitate","failedLoadShares":"Distribuirile nu au putut fi încărcate.","mostRelevant":"Cele mai relevante","newest":"Cele mai noi","allComments":"Toate comentariile","loading":"Se încarcă…","public":"Public","refresh":"Reîmprospătează","sharers":"Distribuiri"},"hu":{"title":"Akik megosztották ezt","close":"Bezárás","loadingShares":"Megosztott bejegyzések betöltése…","couldNotResolve":"A bejegyzés nem azonosítható.","noVisibleReshares":"Nem találhatók látható megosztott bejegyzések.","privacyNotice":"Egyes bejegyzések az adatvédelmi beállításaik miatt nem jelenhetnek meg itt","failedLoadShares":"A megosztások betöltése nem sikerült.","mostRelevant":"Legrelevánsabb","newest":"Legújabb","allComments":"Összes hozzászólás","loading":"Betöltés…","public":"Nyilvános","refresh":"Frissítés","sharers":"Megosztók"},"el":{"title":"Άτομα που το κοινοποίησαν","close":"Κλείσιμο","loadingShares":"Φόρτωση κοινοποιημένων δημοσιεύσεων…","couldNotResolve":"Δεν ήταν δυνατή η αναγνώριση αυτής της δημοσίευσης.","noVisibleReshares":"Δεν βρέθηκαν ορατές κοινοποιημένες δημοσιεύσεις.","privacyNotice":"Ορισμένες δημοσιεύσεις ενδέχεται να μην εμφανίζονται εδώ λόγω των ρυθμίσεων απορρήτου","failedLoadShares":"Δεν ήταν δυνατή η φόρτωση των κοινοποιήσεων.","mostRelevant":"Πιο σχετικά","newest":"Νεότερα","allComments":"Όλα τα σχόλια","loading":"Φόρτωση…","public":"Δημόσιο","refresh":"Ανανέωση","sharers":"Κοινοποιήσεις"}};
 
   function normalizedUILocale() {
     // Follow FACEBOOK'S own UI language first. Facebook account/site language
@@ -64,26 +97,93 @@
   }
 
 
+  // Firefox-safe bridge transport.
+  //
+  // NEVER pass Object/Array payloads across the page <-> extension boundary.
+  // Firefox exposes page-created values to content scripts through XrayWrapper.
+  // If the extension later sorts, pushes to, or adds properties to one of
+  // those wrapped values Firefox throws:
+  //
+  //   Not allowed to define cross-origin object as property on
+  //   [Object] or [Array] XrayWrapper
+  //
+  // Strings are primitives, so they cross compartments without wrappers.
+  // Each side JSON.parse()s the string and therefore owns the resulting data.
+  const FBVR_REQUEST_PREFIX = "__FBVR_REQ_V1__:";
+  const FBVR_RESPONSE_PREFIX = "__FBVR_RES_V1__:";
+
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;
-    const msg = event.data;
+    if (typeof event.data !== "string") return;
+    if (!event.data.startsWith(FBVR_RESPONSE_PREFIX)) return;
+
+    let msg;
+
+    try {
+      msg = JSON.parse(
+        event.data.slice(FBVR_RESPONSE_PREFIX.length)
+      );
+    } catch (_) {
+      return;
+    }
+
     if (!msg || msg.source !== "FB_VISIBLE_RESHARES_BRIDGE") return;
+
     const entry = pending.get(msg.requestId);
     if (!entry) return;
+
     pending.delete(msg.requestId);
-    msg.ok ? entry.resolve(msg.payload) : entry.reject(new Error(msg.error || "Unknown Facebook query error"));
+
+    if (msg.ok) {
+      entry.resolve(msg.payload);
+    } else {
+      entry.reject(
+        new Error(
+          msg.error ||
+          "Unknown Facebook query error"
+        )
+      );
+    }
   });
 
-  function bridgeRequest(type, data) {
+  function bridgeRequest(type, data = {}, timeoutMs = 30000) {
     return new Promise((resolve, reject) => {
-      const requestId = `fbr-${Date.now()}-${++requestSeq}`;
-      pending.set(requestId, { resolve, reject });
-      window.postMessage({ source:"FB_VISIBLE_RESHARES_CONTENT", requestId, type, ...data }, "*");
+      const requestId =
+        `fbr-${Date.now()}-${++requestSeq}`;
+
+      pending.set(requestId, {
+        resolve,
+        reject
+      });
+
+      let encoded;
+
+      try {
+        encoded =
+          FBVR_REQUEST_PREFIX +
+          JSON.stringify({
+            source: "FB_VISIBLE_RESHARES_CONTENT",
+            requestId,
+            type,
+            ...data
+          });
+      } catch (error) {
+        pending.delete(requestId);
+        reject(error);
+        return;
+      }
+
+      window.postMessage(encoded, "*");
+
       setTimeout(() => {
         if (!pending.has(requestId)) return;
         pending.delete(requestId);
-        reject(new Error("Timed out waiting for Facebook."));
-      }, 30000);
+        reject(
+          new Error(
+            "Timed out waiting for Facebook."
+          )
+        );
+      }, timeoutMs);
     });
   }
 
@@ -91,8 +191,11 @@
   function decodeFeedbackCandidate(value) {
     try {
       const decoded = atob(value);
-      const m = decoded.match(/^feedback:(\d+)$/);
-      return m ? { feedbackID:value, postID:m[1] } : null;
+      const m = decoded.match(/^feedback:([0-9_]+|[0-9A-Za-z_-]+)$/);
+      if (!m) return null;
+      const rawToken = m[1];
+      const postID = rawToken.includes("_") ? rawToken.split("_").pop() : rawToken;
+      return { feedbackID: value, postID };
     } catch { return null; }
   }
 
@@ -106,20 +209,35 @@
 
   function isProbablyTimestampAnchor(a) {
     if (!(a instanceof HTMLAnchorElement)) return false;
-    const txt = [
-      a.innerText || "",
-      a.getAttribute("aria-label") || "",
-      a.getAttribute("title") || ""
-    ].join(" ").replace(/\s+/g, " ").trim();
+    if (/comment_id=|reply_comment_id=|reaction|ufi/i.test(a.href || "")) return false;
+    if (a.querySelector("time") || a.closest("time")) return true;
+    const text = [a.innerText || "", a.getAttribute("aria-label") || "",
+      a.getAttribute("title") || ""].join(" ").replace(/\s+/g, " ").trim();
+    if (!text || text.length > 120 || /^[#@]/.test(text)) return false;
+    // Require date/time evidence; a short link label alone is not a timestamp.
+    return /\p{N}/u.test(text) ||
+      /^(?:just now|yesterday|today|เมื่อวาน|สักครู่|เมื่อสักครู่)$/i.test(text);
+  }
 
-    if (!txt || txt.length > 80) return false;
+  function canonicalPostPermalink(rawHref) {
+    try {
+      const url = new URL(String(rawHref || ""), location.href);
+      url.hash = "";
+      for (const key of [
+        "comment_id", "reply_comment_id", "__cft__", "__tn__",
+        "notif_id", "notif_t", "ref", "refid"
+      ]) url.searchParams.delete(key);
 
-    return (
-      /\b\d+\s*(s|m|h|d|w)\b/i.test(txt) ||
-      /\b(yesterday|just now)\b/i.test(txt) ||
-      /\d+\s*(นาที|ชม\.?|ชั่วโมง|วัน|สัปดาห์)/i.test(txt) ||
-      /(^|\s)\d+\s*(วิ|น\.|ชม|วัน)(\s|$)/i.test(txt)
-    );
+      // Path-based post permalinks carry their complete identity in the path.
+      // Removing the remaining tracking query prevents Facebook from returning
+      // a comment-focused document instead of the outer post.
+      if (/\/(?:posts|permalink)\/(?:pfbid|\d)/i.test(url.pathname)) {
+        url.search = "";
+      }
+      return url.href;
+    } catch (_) {
+      return String(rawHref || "");
+    }
   }
 
   function findPermalink(root) {
@@ -127,33 +245,62 @@
     const links = [...root.querySelectorAll('a[href]')];
 
     const scored = links.map(a => {
-      const href = a.href || "";
+      if (a.closest('[data-ad-rendering-role="attached_story"]')) return null;
+      const rawHref = a.href || "";
+      const href = canonicalPostPermalink(rawHref);
       const r = a.getBoundingClientRect();
       let score = 0;
 
-      if (/\/groups\/[^/?#]+\/posts\/\d{8,}/i.test(href)) score += 280;
-      else if (/\/groups\/[^/?#]+\/posts\/pfbid/i.test(href)) score += 275;
-      else if (/\/groups\/[^/?#]+\/permalink\/\d{8,}/i.test(href)) score += 275;
-      else if (/\/posts\/pfbid/i.test(href)) score += 240;
-      else if (/\/posts\/\d+/i.test(href)) score += 230;
-      else if (/\/permalink\/\d+/i.test(href)) score += 230;
-      else if (/story_fbid=\d+/i.test(href)) score += 220;
+      // Reject avatar / profile picture albums only
+      if (/[?&]set=(?:ecbf\.|p\.|pb\.)/i.test(href)) return null;
+
+      // Reject ephemeral / avatar Story links on feed post cards
+      if (/\/stories\//i.test(href)) return null;
+
+      if (/\/groups\/[^/?#]+\/posts\/\d{8,}/i.test(href)) score += 300;
+      else if (/\/groups\/[^/?#]+\/posts\/pfbid/i.test(href)) score += 295;
+      else if (/\/groups\/[^/?#]+\/permalink\/\d{8,}/i.test(href)) score += 295;
+      else if (/\/groups\/[^/?#]+\/permalink\/pfbid/i.test(href)) score += 295;
+      else if (/\/posts\/pfbid/i.test(href)) score += 290;
+      else if (/\/posts\/\d+/i.test(href)) score += 290;
+      else if (/\/permalink\/(?:pfbid|\d+)/i.test(href)) score += 290;
+      else if (/\/permalink\.php\?(?:.*&)?story_fbid=/i.test(href)) score += 285;
+      else if (/\/story\.php\?(?:.*&)?story_fbid=/i.test(href)) score += 285;
+      else if (/story_fbid=/i.test(href)) score += 280;
+      else if (/\/reel\/\d+/i.test(href) || /\/reels\/\d+/i.test(href)) score += 275;
+      else if (/\/watch\/?\?[^#]*v=\d+/i.test(href) || /\/watch\?v=\d+/i.test(href) || /\/videos\/\d+/i.test(href)) score += 275;
+      else if (/\/share\/[pvr]\/[0-9A-Za-z_-]+/i.test(href)) score += 250;
+      else if (/(?:\/photo\/?|\/photo\.php|\/photos\/)[^?#]*[?&]fbid=\d+/i.test(href)) score += 230;
+      else if (/\/photos\/[^/?#]+\/\d+/i.test(href)) score += 230;
       else return null;
 
       const relativeY = r.top - rootRect.top;
+      const isReelOrVideoLink = /\/reel\/\d+/i.test(href) || /\/watch\/?\?[^#]*v=\d+/i.test(href) || /\/videos\/\d+/i.test(href);
 
       // The real post permalink/timestamp sits in the post header.
       if (relativeY >= -10 && relativeY <= 180) score += 260;
       else if (relativeY <= rootRect.height * 0.25) score += 120;
-      else if (relativeY >= rootRect.height * 0.45) score -= 240;
+      else if (!isReelOrVideoLink && relativeY >= rootRect.height * 0.45) score -= 240;
 
       if (isProbablyTimestampAnchor(a)) score += 220;
 
-      // Penalize nested/attachment/comment links.
-      if (/comment_id=|reply_comment_id=|reaction|ufi|photo\/\?|videos\//i.test(href)) score -= 220;
+      // Penalize nested comment/reaction links.
+      if (/comment_id=|reply_comment_id=|reaction|ufi/i.test(rawHref)) score -= 220;
 
+      // CRITICAL for Reshared Posts:
+      // If a link is inside a nested embedded post / attached story,
+      // penalize it heavily so the outer post's header permalink always wins!
       const p = a.parentElement;
-      if (p && p.closest('[data-ad-rendering-role="story_message"]')) score -= 140;
+      if (
+        p &&
+        (
+          p.closest('[data-ad-rendering-role="story_message"]') ||
+          p.closest('[data-ad-rendering-role="attached_story"]') ||
+          p.closest('div[role="article"] div[role="article"]')
+        )
+      ) {
+        score -= 280;
+      }
 
       return {
         a,
@@ -166,7 +313,7 @@
 
     scored.sort((a,b) => b.score - a.score);
 
-    console.debug("[FBVR] permalink candidates", scored.slice(0, 8).map(x => ({
+    DEBUG && console.debug("[FBVR] permalink candidates", scored.slice(0, 8).map(x => ({
       href: x.href,
       score: x.score,
       y: Math.round(x.relativeY),
@@ -176,33 +323,236 @@
     return scored[0]?.href || null;
   }
 
+  function isPostMediaAttachmentAnchor(a) {
+    if (!(a instanceof HTMLAnchorElement)) return false;
+    const href = a.href || "";
+    if (!href) return false;
+
+    // Reject avatar / profile picture albums only
+    if (/[?&]set=(?:ecbf\.|p\.|pb\.)/i.test(href)) return false;
+
+    // Reject links in header / author section
+    if (a.closest('h2, h3, h4, [role="heading"], [data-ad-rendering-role="profile_name"]')) return false;
+
+    // Reject small avatar / icon images (e.g. 40x40 circle)
+    const img = a.querySelector("img");
+    if (img) {
+      const ir = img.getBoundingClientRect();
+      if (ir.width > 0 && ir.width <= 70 && ir.height > 0 && ir.height <= 70) {
+        return false;
+      }
+    }
+
+    // Reject links inside nested reshare previews
+    if (a.closest('[data-ad-rendering-role="attached_story"]')) return false;
+
+    // Must match photo or video link patterns
+    return (
+      /(?:\/photo\/?|\/photo\.php|\/photos\/)[^?#]*[?&]fbid=\d{8,}/i.test(href) ||
+      /\/photos\/[^/?#]+\/\d{8,}/i.test(href) ||
+      /\/watch\/?\?[^#]*v=\d{8,}/i.test(href) ||
+      /\/watch\?v=\d{8,}/i.test(href) ||
+      /\/videos\/\d{8,}/i.test(href)
+    );
+  }
+
+  function mediaTargetFromPermalink(permalink) {
+    const href = String(permalink || "");
+    if (!href || /[?&]set=(?:ecbf\.|p\.|pb\.)/i.test(href)) return null;
+
+    const mediaID =
+      (href.match(/[?&]fbid=(\d{8,})/i) ||
+       href.match(/\/photos\/[^/?#]+\/(\d{8,})/i) ||
+       href.match(/[?&]v=(\d{8,})/i) ||
+       href.match(/\/videos\/(\d{8,})/i) || [])[1];
+
+    return mediaID ? feedbackFromPostID(mediaID) : null;
+  }
+
+  function isNestedSharedContent(node, root = null) {
+    if (!(node instanceof Element)) return false;
+    if (node.closest('[data-ad-rendering-role="attached_story"]')) return true;
+    const article = node.closest('[role="article"]');
+    if (!article) return false;
+    const parentArticle = article.parentElement?.closest('[role="article"]');
+    return !!parentArticle && (!root || root.contains(parentArticle));
+  }
+
+  function localMediaTarget(root, permalink) {
+    if (!(root instanceof HTMLElement) || !permalink) return null;
+    const matchingAnchor = [...root.querySelectorAll('a[href]')].find(anchor =>
+      canonicalPostPermalink(anchor.href) === permalink &&
+      !isNestedSharedContent(anchor, root) &&
+      isPostMediaAttachmentAnchor(anchor)
+    );
+    return matchingAnchor ? mediaTargetFromPermalink(permalink) : null;
+  }
+
+  function hasNestedSharedStory(root, shareMarker = null) {
+    if (!(root instanceof HTMLElement)) return false;
+    if (root.querySelector('[data-ad-rendering-role="attached_story"]')) return true;
+    if (root.querySelectorAll('[data-ad-rendering-role="story_message"]').length > 1) return true;
+    if (root.querySelectorAll('[data-ad-rendering-role="story_header"]').length > 1) return true;
+    if (root.querySelectorAll('[data-ad-rendering-role="profile_name"]').length > 1) return true;
+
+    // Facebook sometimes omits attached_story but retains a nested article.
+    // Only articles before the action-bar Share control are story content;
+    // comment/reply articles occur after it and must not slow normal posts.
+    const markerRect = shareMarker instanceof HTMLElement
+      ? shareMarker.getBoundingClientRect()
+      : null;
+    return [...root.querySelectorAll('[role="article"] [role="article"]')].some(article => {
+      if (shareMarker && article.contains(shareMarker)) return false;
+      if (shareMarker && typeof article.compareDocumentPosition === "function" && typeof Node !== "undefined") {
+        return !!(article.compareDocumentPosition(shareMarker) & Node.DOCUMENT_POSITION_FOLLOWING);
+      }
+      const articleRect = article.getBoundingClientRect();
+      return Number.isFinite(articleRect.top) && Number.isFinite(markerRect?.top) &&
+        articleRect.top < markerRect.top;
+    });
+  }
+
+  async function warmColdPostIdentity(root) {
+    if (!(root instanceof HTMLElement)) return;
+    const timestamp = coldTimestampControl(root);
+    if (!timestamp) return;
+
+    // English cold feed cards sometimes render a placeholder href on the
+    // timestamp. Facebook's normal hover handlers prefetch the real Story and
+    // hydrate its Relay feedback target without navigating away from the feed.
+    for (const type of ["pointerover", "mouseover", "mouseenter"]) {
+      try {
+        // A plain Event crosses Firefox's content/page compartment boundary
+        // reliably; constructing a page-targeted PointerEvent/MouseEvent with
+        // an extension-realm `view` can throw before the retry path runs.
+        timestamp.dispatchEvent(new Event(type, {
+          bubbles: type !== "mouseenter",
+          cancelable: true,
+          composed: true
+        }));
+      } catch (_) {}
+    }
+    await new Promise(resolve => setTimeout(resolve, 350));
+  }
+
+  function coldTimestampControl(root) {
+    if (!(root instanceof HTMLElement)) return null;
+    return [...root.querySelectorAll('a[href]')].find(anchor => {
+      const rawHref = String(anchor.getAttribute("href") || "");
+      const href = String(anchor.href || rawHref);
+      if (/[?&](?:comment_id|reply_comment_id)=/i.test(href) ||
+          isNestedSharedContent(anchor, root)) return false;
+      if (/\/photo|\/videos?\/|\/watch\?|\/reels?\/|\/stories\//i.test(href)) return false;
+      if (!/[?&]__cft__|[?&]__tn__|#\?/i.test(href)) return false;
+      return rawHref.startsWith("?") || isProbablyTimestampAnchor(anchor);
+    }) || null;
+  }
+
+  function coldTimestampContextURL(root) {
+    const timestamp = coldTimestampControl(root);
+    if (!timestamp) return "";
+    try {
+      const url = new URL(
+        String(timestamp.getAttribute("href") || timestamp.href || ""),
+        location.href
+      );
+      url.hash = "";
+      return url.href;
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function directMediaTargetWithColdRecovery(primary, root, shareMarker, permalink) {
+    let recoveryPromise = null;
+    const loadFallbackTargets = () => {
+      if (recoveryPromise) return recoveryPromise;
+      recoveryPromise = (async () => {
+        let target = await resolveFeedbackFromPageWorld(root, shareMarker);
+        if (!target?.feedbackID || !target.postID) {
+          try {
+            await warmColdPostIdentity(root);
+          } catch (_) {}
+          target = await resolveFeedbackFromPageWorld(root, shareMarker);
+        }
+        if (!target?.feedbackID || !target.postID) {
+          target = null;
+        }
+        if (!target) {
+          // English cold cards use a query-only timestamp. Preserve its
+          // __cft__ context when requesting the page: Facebook can then return
+          // the selected outer reshare in its preloaded data even though the
+          // visible href has no post ID.
+          const contextURL = coldTimestampContextURL(root);
+          if (contextURL) {
+            try {
+              const response = await fetch(contextURL, {
+                method: "GET",
+                credentials: "include",
+                cache: "no-store",
+                headers: { "Accept": "text/html" }
+              });
+              if (response.ok) {
+                const responseURL = canonicalPostPermalink(response.url || contextURL);
+                const html = await response.text();
+                const redirected = /\/(?:posts|permalink)\/(?:pfbid|\d)/i.test(responseURL)
+                  ? extractExactPostIDFromPermalinkHTML(html, responseURL)
+                  : null;
+                const outerCandidates = extractOuterFeedbackTargetsForMediaHTML(
+                  html,
+                  permalink
+                );
+                const correlatedCandidates = outerCandidates.length
+                  ? outerCandidates
+                  : extractCorrelatedFeedbackTargets(html, permalink).map(candidate => ({
+                      ...candidate,
+                      source: "cold-context-media-correlation"
+                    }));
+                const candidates = [
+                  redirected && { ...redirected, source: "cold-context-redirect" },
+                  ...correlatedCandidates
+                ].filter(candidate =>
+                  candidate?.feedbackID && candidate.feedbackID !== primary.feedbackID
+                );
+                if (candidates.length) return candidates;
+              }
+            } catch (_) {}
+          }
+        }
+        return target?.feedbackID && target.feedbackID !== primary.feedbackID
+          ? [target]
+          : [];
+      })();
+      return recoveryPromise;
+    };
+    return {
+      ...primary,
+      permalink,
+      source: "direct-media-fallback",
+      fallbackTargets: [],
+      fallbackTargetsLoader: loadFallbackTargets
+    };
+  }
+
   function findPermalinkAcrossPostScopes(root) {
     if (!(root instanceof HTMLElement)) return null;
+
+    // If we are currently inside a photo viewer / media theater modal or route,
+    // the current URL IS the exact media theater permalink. Never walk upward into the background feed!
+    const isPhotoOrMedia =
+      String(location.pathname || "").toLowerCase().startsWith("/photo") ||
+      String(location.pathname || "").toLowerCase().startsWith("/watch") ||
+      String(location.pathname || "").toLowerCase().includes("/photos/") ||
+      !!root.closest?.('div[data-pagelet*="MediaViewer"], div[data-pagelet*="Photo"]');
+
+    if (isPhotoOrMedia) {
+      return location.href;
+    }
 
     // First use the exact resolved card.
     let permalink = findPermalink(root);
     if (permalink) return permalink;
 
-    // Public-group feed cards can split their header/timestamp and action bar
-    // into sibling wrappers. Walk upward a few levels so the Share button's
-    // smaller action wrapper does not hide the timestamp permalink.
-    let cur = root.parentElement;
-
-    for (let depth = 0; cur && depth < 7; depth++, cur = cur.parentElement) {
-      if (!(cur instanceof HTMLElement)) continue;
-
-      const r = cur.getBoundingClientRect();
-      if (r.width < 280 || r.height < 100 || r.height > 3600) continue;
-
-      // Avoid jumping all the way to the whole feed when possible.
-      const shareCount =
-        cur.querySelectorAll('[data-ad-rendering-role="share_button"]').length;
-
-      if (shareCount > 4) break;
-
-      permalink = findPermalink(cur);
-      if (permalink) return permalink;
-    }
 
     return null;
   }
@@ -217,6 +567,9 @@
       clean = `${url.origin}${url.pathname}${url.search}`;
     } catch (_) {}
 
+    // Never treat avatar sets as post permalinks
+    if (/[?&]set=(?:ecbf\.|p\.|pb\.)/i.test(clean)) return null;
+
     let m;
 
     // Works for normal profile/page posts AND public-group URLs such as:
@@ -230,61 +583,311 @@
       return feedbackFromPostID(m[1]);
     }
 
+    const storyMatch = clean.match(/\/stories\/(\d{10,})\/([^/?#]+)/i);
+    if (storyMatch) {
+      const opaquePostID = decodeStoryOpaquePostID(storyMatch[2]);
+      // The route's first ID identifies the author, not the selected story.
+      return opaquePostID ? feedbackFromPostID(opaquePostID) : null;
+    }
+
+    if ((m = clean.match(/\/stories\/(?:\d+|[0-9A-Za-z_.-]+)\/([^/?#]+)/i))) {
+      const opaquePostID = decodeStoryOpaquePostID(m[1]);
+      if (opaquePostID) {
+        return feedbackFromPostID(opaquePostID);
+      }
+    }
+
+    if ((m = clean.match(/\/stories\/(?:\d+|[0-9A-Za-z_.-]+)\/(\d{6,})/i))) {
+      return feedbackFromPostID(m[1]);
+    }
+
     if ((m = clean.match(/[?&]story_fbid=(\d{8,})/i))) {
       return feedbackFromPostID(m[1]);
     }
 
+    // Photo, Video, and Reel URLs:
+    // /photo/?fbid=..., /photos/..., /watch?v=..., /videos/..., /reel/...
+    // These must fetch the permalink HTML because the canonical feedback target / story ID
+    // resides inside Facebook's preloaded Relay state.
+
     return null;
+  }
+
+  function decodeStoryOpaquePostID(value) {
+    if (typeof value !== "string" || !value) return "";
+    try {
+      let cleanVal = decodeURIComponent(value).replace(/\/+$/, "").trim();
+      const padded = cleanVal + "=".repeat((4 - (cleanVal.length % 4)) % 4);
+      const decoded = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
+      const numbers = decoded.split(/[^0-9]+/).filter(s => /^\d{6,}$/.test(s));
+      if (numbers.length > 0) {
+        return numbers[numbers.length - 1];
+      }
+      return "";
+    } catch (_) {
+      return "";
+    }
   }
 
   function extractExactPostIDFromPermalinkHTML(html, permalink) {
-    if (!permalink) return null;
-
-    // Public-group posts commonly expose a numeric permalink directly.
-    // Do NOT fetch the permalink before using an ID that is already exact.
     const exact = exactPostFromPermalink(permalink);
     if (exact) return exact;
-
-    const clean = String(permalink).split("#")[0];
-    const pfbid = (clean.match(/\/posts\/(pfbid[^/?#]+)/i) || [])[1];
-
-    // pfbid URLs need the fetched page in order to recover the numeric post id.
-    if (!pfbid || !html) return null;
-
-    const occurrences = [];
-    let from = 0;
-    while (true) {
-      const idx = html.indexOf(pfbid, from);
-      if (idx < 0) break;
-      occurrences.push(idx);
-      from = idx + pfbid.length;
-      if (occurrences.length >= 80) break;
+    if (!html || !permalink) return null;
+    let target;
+    try { target = new URL(permalink, location.href); } catch { return null; }
+    const normalizeURL = raw => {
+      try {
+        const url = new URL(raw, target.origin);
+        const identity = new URLSearchParams();
+        for (const key of ["fbid", "v", "story_fbid", "id"]) {
+          const value = url.searchParams.get(key);
+          if (value) identity.set(key, value);
+        }
+        const query = identity.toString();
+        return url.pathname.replace(/\/$/, "") + (query ? `?${query}` : "");
+      } catch { return ""; }
+    };
+    const targetURL = normalizeURL(target.href);
+    const reelID = (target.pathname.match(/^\/reels?\/(\d+)(?:\/|$)/) || [])[1];
+    const roots = [];
+    // Parse structured data only. Nearby text is not proof of post identity.
+    try { roots.push(JSON.parse(html)); } catch {}
+    for (const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+      try { roots.push(JSON.parse(match[1])); } catch {}
     }
+    const matches = new Map();
+    const addMatch = (candidate, score) => {
+      if (!candidate?.feedbackID || !candidate?.postID) return;
+      const previous = matches.get(candidate.feedbackID);
+      if (!previous || score > previous.score) {
+        matches.set(candidate.feedbackID, { candidate, score });
+      }
+    };
+    let visited = 0;
+    function walk(value, depth = 0) {
+      if (!value || typeof value !== "object" || depth > 60 || ++visited > 100000) {
+        return Infinity;
+      }
+      const urls = [value.url, value.permalink_url, value.comet_permalink_url,
+        value.shareable_from_perspective_of_feed_ufi?.url];
+      const matchesReel = reelID && [value.video_id, value.videoID,
+        value.associated_video?.id, value.video?.id].some(id => String(id || "") === reelID);
+      const directMatch = matchesReel ||
+        urls.some(url => typeof url === "string" && normalizeURL(url) === targetURL);
+      let targetDistance = directMatch ? 0 : Infinity;
 
-    for (const idx of occurrences) {
-      const left = Math.max(0, idx - 16000);
-      const right = Math.min(html.length, idx + 16000);
-      const w = html.slice(left, right);
-      const center = idx - left;
+      for (const [key, child] of Object.entries(value)) {
+        if (key === "attached_story" || key === "attached_story_context") continue;
+        const childDistance = walk(child, depth + 1);
+        if (Number.isFinite(childDistance)) {
+          targetDistance = Math.min(targetDistance, childDistance + 1);
+        }
+      }
 
-      // Prefer a post_id immediately surrounding the exact pfbid occurrence.
-      const postIds = [...w.matchAll(/"post_id"\s*:\s*"(\d{8,})"/g)]
-        .map(mm => ({ id:mm[1], d:Math.abs((mm.index || 0) - center) }))
-        .sort((a,b)=>a.d-b.d);
+      if (Number.isFinite(targetDistance)) {
+        // Feed cards often keep the exact outer permalink in a descendant and
+        // its feedback target on a nearby ancestor. Carry the match upward so
+        // a cold feed card resolves the same ID that the post popup hydrates.
+        const feedbackValues = [
+          value.feedback?.id,
+          value.feedback?.__ref,
+          value.feedback_id,
+          value.feedback_context?.feedback_target_with_context?.id,
+          value.feedback_context?.feedback_target_with_context?.__ref,
+          value.subscription_target_id
+        ];
+        for (const feedback of feedbackValues) {
+          if (typeof feedback !== "string") continue;
+          addMatch(
+            decodeFeedbackCandidate(feedback) || feedbackFromPostID(feedback),
+            1200 - targetDistance * 35
+          );
+        }
 
-      if (postIds.length) return feedbackFromPostID(postIds[0].id);
+        const postID = value.post_id || value.top_level_post_id ||
+          decodeStoryOpaquePostID(value.id || "");
+        addMatch(feedbackFromPostID(postID), 900 - targetDistance * 35);
+      }
 
-      const topIds = [...w.matchAll(/"top_level_post_id"\s*:\s*"(\d{8,})"/g)]
-        .map(mm => ({ id:mm[1], d:Math.abs((mm.index || 0) - center) }))
-        .sort((a,b)=>a.d-b.d);
-
-      if (topIds.length) return feedbackFromPostID(topIds[0].id);
+      return targetDistance;
     }
-
-    return null;
+    roots.forEach(root => walk(root));
+    const rankedMatches = [...matches.values()]
+      .sort((a, b) => b.score - a.score);
+    if (!rankedMatches.length) return null;
+    if (rankedMatches[1]?.score === rankedMatches[0].score) return null;
+    return rankedMatches[0].candidate;
   }
 
-  async function resolveFeedbackFromPageWorld(root, shareMarker = null) {
+  function extractCorrelatedFeedbackTargets(html, permalink) {
+    if (typeof html !== "string" || !html || !permalink) return [];
+
+    const media = mediaTargetFromPermalink(permalink);
+    const mediaID = media?.postID || "";
+    if (!mediaID || !html.includes(mediaID)) return [];
+
+    const ranked = new Map();
+    const add = (candidate, score, source) => {
+      if (!candidate?.feedbackID || !candidate.postID || candidate.postID === mediaID) return;
+      const previous = ranked.get(candidate.feedbackID);
+      if (!previous || score > previous.score) {
+        ranked.set(candidate.feedbackID, { ...candidate, score, source });
+      }
+    };
+
+    const occurrences = [];
+    for (let at = html.indexOf(mediaID); at >= 0 && occurrences.length < 80;
+         at = html.indexOf(mediaID, at + mediaID.length)) {
+      occurrences.push(at);
+    }
+
+    for (const center of occurrences) {
+      const left = Math.max(0, center - 6000);
+      const right = Math.min(html.length, center + 6000);
+      const windowText = html.slice(left, right);
+      const localCenter = center - left;
+
+      const patterns = [
+        { rx: /"feedback_id"\s*:\s*"([0-9A-Za-z+/=_-]{12,})"/g, weight: 120, encoded: true },
+        { rx: /"top_level_post_id"\s*:\s*"?(\d{8,})"?/g, weight: 110 },
+        { rx: /"subscription_target_id"\s*:\s*"?(\d{8,})"?/g, weight: 105 },
+        { rx: /"post_id"\s*:\s*"?(\d{8,})"?/g, weight: 100 },
+        { rx: /"story_fbid"\s*:\s*\[?"?(\d{8,})"?\]?/g, weight: 95 }
+      ];
+
+      for (const pattern of patterns) {
+        for (const match of windowText.matchAll(pattern.rx)) {
+          const distance = Math.abs((match.index || 0) - localCenter);
+          const candidate = pattern.encoded
+            ? decodeFeedbackCandidate(match[1])
+            : feedbackFromPostID(match[1]);
+          add(candidate, pattern.weight - Math.min(60, distance / 100), "media-html-correlated");
+        }
+      }
+
+      for (const match of windowText.matchAll(/ZmVlZGJhY2s6[0-9A-Za-z+/=_-]{12,}/g)) {
+        const distance = Math.abs((match.index || 0) - localCenter);
+        add(decodeFeedbackCandidate(match[0]), 90 - Math.min(60, distance / 100), "media-html-feedback");
+      }
+    }
+
+    return [...ranked.values()]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6)
+      .map(({ score, ...candidate }) => candidate);
+  }
+
+  function extractOuterFeedbackTargetsForMediaHTML(html, permalink) {
+    if (typeof html !== "string" || !html || !permalink) return [];
+    const mediaID = mediaTargetFromPermalink(permalink)?.postID || "";
+    if (!mediaID || !html.includes(mediaID)) return [];
+
+    const roots = [];
+    try { roots.push(JSON.parse(html)); } catch (_) {}
+    for (const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+      try { roots.push(JSON.parse(match[1])); } catch (_) {}
+    }
+
+    const ranked = new Map();
+    const add = (candidate, distance) => {
+      if (!candidate?.feedbackID || !candidate.postID || candidate.postID === mediaID) return;
+      const score = 1000 - distance * 25;
+      const previous = ranked.get(candidate.feedbackID);
+      if (!previous || score > previous.score) {
+        ranked.set(candidate.feedbackID, {
+          ...candidate,
+          score,
+          source: "cold-context-outer-media-ancestor"
+        });
+      }
+    };
+
+    let visited = 0;
+    function walk(value, insideAttachedStory = false, depth = 0) {
+      if (value === null || value === undefined || depth > 60 || visited > 120000) {
+        return Infinity;
+      }
+      if (typeof value === "string" || typeof value === "number") {
+        return String(value).includes(mediaID) ? 0 : Infinity;
+      }
+      if (typeof value !== "object") return Infinity;
+      visited++;
+
+      let mediaDistance = Infinity;
+      for (const [key, child] of Object.entries(value)) {
+        const childInsideAttached = insideAttachedStory ||
+          key === "attached_story" || key === "attached_story_context";
+        const childDistance = walk(child, childInsideAttached, depth + 1);
+        if (Number.isFinite(childDistance)) {
+          mediaDistance = Math.min(mediaDistance, childDistance + 1);
+        }
+      }
+
+      // Let a media match travel out through attached_story, but never accept
+      // the embedded story's own feedback. The first eligible ancestors are
+      // the outer reshare objects whose share count the user clicked.
+      if (Number.isFinite(mediaDistance) && !insideAttachedStory) {
+        for (const feedback of [
+          value.feedback?.id,
+          value.feedback?.__ref,
+          value.feedback_id,
+          value.feedback_context?.feedback_target_with_context?.id,
+          value.feedback_context?.feedback_target_with_context?.__ref,
+          value.subscription_target_id
+        ]) {
+          if (typeof feedback !== "string") continue;
+          add(decodeFeedbackCandidate(feedback) || feedbackFromPostID(feedback), mediaDistance);
+        }
+        const postID = value.post_id || value.top_level_post_id ||
+          decodeStoryOpaquePostID(value.id || "");
+        add(feedbackFromPostID(postID), mediaDistance + 2);
+      }
+      return mediaDistance;
+    }
+
+    roots.forEach(root => walk(root));
+    return [...ranked.values()]
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6)
+      .map(({ score, ...candidate }) => candidate);
+  }
+
+  function extractFeedbackTargetsForPost(html, postID) {
+    postID = String(postID || "");
+    if (typeof html !== "string" || !html || !/^\d{8,}$/.test(postID) || !html.includes(postID)) {
+      return [];
+    }
+
+    const targets = new Map();
+    const add = raw => {
+      const candidate = decodeFeedbackCandidate(raw);
+      if (!candidate?.feedbackID || candidate.postID !== postID) return;
+      targets.set(candidate.feedbackID, {
+        ...candidate,
+        source: "post-html-feedback"
+      });
+    };
+
+    let occurrences = 0;
+    for (let center = html.indexOf(postID); center >= 0 && occurrences < 60;
+         center = html.indexOf(postID, center + postID.length), occurrences++) {
+      const nearby = html.slice(Math.max(0, center - 7000), Math.min(html.length, center + 7000));
+      for (const match of nearby.matchAll(/"feedback_id"\s*:\s*"([0-9A-Za-z+/=_-]{12,})"/g)) {
+        add(match[1]);
+      }
+      for (const match of nearby.matchAll(/ZmVlZGJhY2s6[0-9A-Za-z+/=_-]{12,}/g)) {
+        add(match[0]);
+      }
+    }
+
+    return [...targets.values()].slice(0, 6);
+  }
+
+  async function resolveFeedbackFromPageWorld(
+    root,
+    shareMarker = null,
+    expectedReelID = ""
+  ) {
     if (!(root instanceof HTMLElement) && !(shareMarker instanceof HTMLElement)) {
       return null;
     }
@@ -303,7 +906,11 @@
 
       const resolved = await bridgeRequest(
         "RESOLVE_DOM_TARGET",
-        { resolveKey }
+        {
+          resolveKey,
+          expectedReelID: String(expectedReelID || "")
+        },
+        5000
       );
 
       if (
@@ -314,13 +921,43 @@
           feedbackID: resolved.feedbackID,
           postID: resolved.postID,
           permalink: resolved.permalink || "",
-          source: resolved.source || "page-world-react"
+          source: resolved.source || "page-world-react",
+          fallbackTargets: (resolved.alternatives || []).filter(candidate =>
+            candidate?.feedbackID && candidate.feedbackID !== resolved.feedbackID
+          )
         };
+      }
+
+      if (resolved?.permalinkHint) {
+        try {
+          const response = await fetch(resolved.permalinkHint, {
+            method: "GET",
+            credentials: "include",
+            cache: "no-store",
+            headers: { "Accept": "text/html" }
+          });
+          if (response.ok) {
+            const permalink = canonicalPostPermalink(
+              response.url || resolved.permalinkHint
+            );
+            const parsed = extractExactPostIDFromPermalinkHTML(
+              await response.text(),
+              permalink
+            );
+            if (parsed) {
+              return {
+                ...parsed,
+                permalink,
+                source: "page-world-outer-permalink-hint"
+              };
+            }
+          }
+        } catch (_) {}
       }
 
       return null;
     } catch (error) {
-      console.debug("[FBVR] page-world target resolver failed", error);
+      DEBUG && console.debug("[FBVR] page-world target resolver failed", error);
       return null;
     } finally {
       if (
@@ -339,45 +976,504 @@
     }
   }
 
-  async function detectFeedbackID(root, shareMarker = null) {
-    if (!(root instanceof HTMLElement)) return null;
+  function targetWithFallbackDiscovery(primary, root, shareMarker, permalink) {
+    const fallbackTargets = [];
+    const add = candidate => {
+      if (!candidate?.feedbackID || candidate.feedbackID === primary.feedbackID) return;
+      if (fallbackTargets.some(item => item.feedbackID === candidate.feedbackID)) return;
+      fallbackTargets.push(candidate);
+    };
 
-    // 1. Direct feedback id in this exact post card.
-    for (const m of (root.innerHTML || "").matchAll(/ZmVlZGJhY2s6[0-9A-Za-z+/=]{8,}/g)) {
-      const parsed = decodeFeedbackCandidate(m[0]);
-      if (parsed) return { ...parsed, source:"direct-dom" };
+    let fallbackPromise = null;
+    const loadFallbackTargets = () => {
+      if (fallbackPromise) return fallbackPromise;
+      const discovery = Promise.allSettled([
+        resolveFeedbackFromPageWorld(root, shareMarker),
+        fetch(permalink, {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+          headers: { "Accept": "text/html" }
+        }).then(response => response.ok ? response.text() : "")
+      ]).then(results => {
+        const resolved = results[0].status === "fulfilled" ? results[0].value : null;
+        if (resolved) {
+          add(resolved);
+          for (const candidate of resolved.fallbackTargets || []) add(candidate);
+        }
+
+        const html = results[1].status === "fulfilled" ? results[1].value : "";
+        const structuredTarget = extractExactPostIDFromPermalinkHTML(html, permalink);
+        if (structuredTarget) {
+          add({
+            ...structuredTarget,
+            permalink,
+            source: "post-permalink-structured-html"
+          });
+        }
+        for (const candidate of extractFeedbackTargetsForPost(html, primary.postID)) add(candidate);
+        return fallbackTargets;
+      });
+      fallbackPromise = Promise.race([
+        discovery,
+        new Promise(resolve => setTimeout(() => resolve(fallbackTargets), 7000))
+      ]);
+      return fallbackPromise;
+    };
+
+    return {
+      ...primary,
+      fallbackTargets,
+      fallbackTargetsLoader: loadFallbackTargets
+    };
+  }
+
+  async function resolveActiveReelFromPageWorld(root, shareMarker = null) {
+    if (!(root instanceof HTMLElement) && !(shareMarker instanceof HTMLElement)) {
+      return null;
     }
 
-    // 2. Exact top-level header permalink. Public-group feed cards can put
-    // the timestamp link outside the smaller Share-action wrapper, so inspect
-    // a few tightly-bounded ancestors too.
+    const resolveKey =
+      `fbvr-active-reel-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    try {
+      if (shareMarker instanceof HTMLElement) {
+        shareMarker.setAttribute("data-fbvr-resolve-key", resolveKey);
+      }
+
+      if (root instanceof HTMLElement) {
+        root.setAttribute("data-fbvr-resolve-root-key", resolveKey);
+      }
+
+      const resolved = await bridgeRequest(
+        "RESOLVE_ACTIVE_REEL",
+        { resolveKey }
+      );
+
+      if (
+        resolved?.feedbackID &&
+        resolved?.postID
+      ) {
+        return {
+          feedbackID: resolved.feedbackID,
+          postID: resolved.postID,
+          permalink: resolved.permalink || "",
+          reelID: resolved.reelID || "",
+          source: resolved.source || "active-reel-page-world"
+        };
+      }
+
+      return null;
+    } catch (error) {
+      DEBUG && console.debug("[FBVR] active Reel resolver failed", error);
+      return null;
+    } finally {
+      if (
+        shareMarker instanceof HTMLElement &&
+        shareMarker.getAttribute("data-fbvr-resolve-key") === resolveKey
+      ) {
+        shareMarker.removeAttribute("data-fbvr-resolve-key");
+      }
+
+      if (
+        root instanceof HTMLElement &&
+        root.getAttribute("data-fbvr-resolve-root-key") === resolveKey
+      ) {
+        root.removeAttribute("data-fbvr-resolve-root-key");
+      }
+    }
+  }
+
+
+  async function resolveReelPostFromFreshHTML(reelID) {
+    reelID = String(reelID || "");
+
+    if (!/^\d{6,}$/.test(reelID)) {
+      return null;
+    }
+
+    const reelURL =
+      `${location.origin}/reel/${reelID}`;
+
+    let response;
+    let html;
+
+    try {
+      response = await fetch(reelURL, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+        headers: {
+          "Accept": "text/html"
+        }
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      html = await response.text();
+    } catch (error) {
+      DEBUG && console.debug(
+        "[FBVR] fresh Reel HTML fetch failed",
+        {
+          reelID,
+          message: String(error?.message || error)
+        }
+      );
+      return null;
+    }
+
+    if (!html || !html.includes(reelID)) {
+      return null;
+    }
+
+    const parsed = extractExactPostIDFromPermalinkHTML(html, reelURL);
+    return parsed ? { ...parsed, permalink: reelURL, reelID, source: "reel-structured-html" } : null;
+  }
+
+  async function detectFeedbackID(root, shareMarker = null) {
+    if (!(root instanceof HTMLElement)) return null;
+    if (!isReelRoute() && shareMarker) {
+      root = findPostRoot(shareMarker);
+      if (!root) {
+        // shareMarker.setAttribute("data-fbvr-resolution", "missing-post-root");
+        return null;
+      }
+      // shareMarker.setAttribute("data-fbvr-resolution", "checking-post-id");
+    }
+
+    // FULL-SCREEN REEL RESOLUTION:
+    //
+    // The user's diagnostic proved that Facebook can expose the exact current
+    // Reel Story object even when feedback_id/post_id/subscription_target_id
+    // are temporarily absent. The reliable correlation key is the CURRENT
+    // /reel/<videoID> route plus the matching opaque Story ID.
+    //
+    // Do this for EVERY full-screen Reel route, not only when our SPA flag says
+    // the Reel was entered from Feed. Facebook can replace/recreate route
+    // containers in ways that make a content-script-local navigation flag
+    // unreliable. The exact Reel-ID correlation itself is safe and specific.
+    if (isReelRoute()) {
+      // Facebook can reuse the SAME full-screen Reel route/rail while the user
+      // swipes to the next Reel. In that state location.pathname can still
+      // describe the FIRST Reel, so resolve the Reel currently attached to the
+      // clicked visible action rail before trusting the URL.
+      let activeReelResolved =
+        await resolveActiveReelFromPageWorld(
+          root,
+          shareMarker
+        );
+
+      // Immediately after a swipe, Facebook can update the playing video before
+      // attaching the new Reel's Story object. Retry briefly first.
+      if (!activeReelResolved) {
+        for (const delay of [80, 180]) {
+          await new Promise(resolve => setTimeout(resolve, delay));
+
+          activeReelResolved =
+            await resolveActiveReelFromPageWorld(
+              root,
+              shareMarker
+            );
+
+          if (activeReelResolved) break;
+        }
+      }
+
+      if (activeReelResolved) {
+        DEBUG && console.debug(
+          "[FBVR] resolved active visible Reel",
+          {
+            reelID: activeReelResolved.reelID,
+            postID: activeReelResolved.postID,
+            source: activeReelResolved.source
+          }
+        );
+
+        return activeReelResolved;
+      }
+
+      const currentReelID =
+        (
+          String(location.pathname || "")
+            .match(/^\/reel\/(\d{6,})(?:[/?#]|$)/i) ||
+          []
+        )[1] ||
+        "";
+
+      if (currentReelID) {
+        // KEY SWIPE FALLBACK:
+        //
+        // Facebook's live React tree may still lack the new Reel's outer Story
+        // ID immediately after a swipe. A normal GET of the current Reel URL
+        // already contains the correct post_id, so recover it without forcing
+        // the browser/page to refresh.
+        const freshHTMLResolved =
+          await resolveReelPostFromFreshHTML(
+            currentReelID
+          );
+
+        if (freshHTMLResolved) {
+          return freshHTMLResolved;
+        }
+
+        // If the fresh HTML route is unavailable for a particular Facebook
+        // build, retain the existing exact page-world Reel resolver.
+        if (fbvrReelEnteredViaSpa) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+
+        let reelResolved = null;
+
+        // Primary path: page-world global exact-Reel resolver. It does not
+        // depend on the clicked Share/button DOM node surviving Facebook's
+        // transition/reconciliation.
+        try {
+          reelResolved = await bridgeRequest(
+            "RESOLVE_CURRENT_REEL",
+            { expectedReelID: currentReelID }
+          );
+        } catch (_) {
+          reelResolved = null;
+        }
+
+        // Fallback: retain the marked-root page-state resolver.
+        if (!reelResolved?.feedbackID || !reelResolved?.postID) {
+          reelResolved =
+            await resolveFeedbackFromPageWorld(
+              root,
+              shareMarker,
+              currentReelID
+            );
+        }
+
+        if (reelResolved?.feedbackID && reelResolved?.postID) {
+          DEBUG && console.debug(
+            "[FBVR] resolved exact current Reel",
+            {
+              reelID: currentReelID,
+              postID: reelResolved.postID,
+              source: reelResolved.source
+            }
+          );
+
+          return reelResolved;
+        }
+
+        DEBUG && console.debug(
+          "[FBVR] exact current Reel correlation unavailable; using normal fallback",
+          { reelID: currentReelID }
+        );
+      }
+    }
+
+    const localPermalink = findPermalink(root);
+    const nestedSharedStory = hasNestedSharedStory(root, shareMarker);
+    // A reshare can contain the original post's photo/video URL outside the
+    // exact attached-story node. Never let that media identity outrank the
+    // outer shared post.
+    const localMedia = nestedSharedStory
+      ? null
+      : localMediaTarget(root, localPermalink);
+    if (localMedia) {
+      const fallbackTargets = [];
+      const addFallback = candidate => {
+        if (!candidate?.feedbackID || candidate.feedbackID === localMedia.feedbackID) return;
+        if (fallbackTargets.some(item => item.feedbackID === candidate.feedbackID)) return;
+        fallbackTargets.push(candidate);
+      };
+
+      // Discover slower alternatives in parallel while the primary media
+      // query starts. Most posts never need to wait for either operation.
+      const pageURL = canonicalPostPermalink(location.href);
+      const shouldFetchPage = pageURL && pageURL !== canonicalPostPermalink(localPermalink);
+      const fallbackDiscovery = Promise.allSettled([
+        (async () => {
+          const immediate = await resolveFeedbackFromPageWorld(root, shareMarker);
+          if (immediate?.feedbackID && immediate.postID) return immediate;
+          try {
+            await warmColdPostIdentity(root);
+          } catch (_) {}
+          const warmed = await resolveFeedbackFromPageWorld(root, shareMarker);
+          if (warmed?.feedbackID && warmed.postID) return warmed;
+          return null;
+        })(),
+        fetch(localPermalink, {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+          headers: { "Accept": "text/html" }
+        }).then(async response => response.ok ? response.text() : ""),
+        shouldFetchPage
+          ? fetch(pageURL, {
+              method: "GET",
+              credentials: "include",
+              cache: "no-store",
+              headers: { "Accept": "text/html" }
+            }).then(async response => response.ok ? response.text() : "")
+          : Promise.resolve("")
+      ]).then(results => {
+        const scopedPageTarget = results[0].status === "fulfilled"
+          ? results[0].value
+          : null;
+        if (scopedPageTarget) addFallback(scopedPageTarget);
+
+        const permalinkHTML = results[1].status === "fulfilled"
+          ? results[1].value
+          : "";
+        if (permalinkHTML) {
+          const structuredTarget = extractExactPostIDFromPermalinkHTML(
+            permalinkHTML, localPermalink
+          );
+          if (structuredTarget) {
+            addFallback({
+              ...structuredTarget,
+              permalink: localPermalink,
+              source: "local-media-structured-html"
+            });
+          }
+          for (const correlatedTarget of extractCorrelatedFeedbackTargets(
+            permalinkHTML, localPermalink
+          )) addFallback(correlatedTarget);
+        }
+
+        const pageHTML = results[2].status === "fulfilled"
+          ? results[2].value
+          : "";
+        if (pageHTML) {
+          for (const correlatedTarget of extractCorrelatedFeedbackTargets(
+            pageHTML, localPermalink
+          )) {
+            addFallback({
+              ...correlatedTarget,
+              source: "feed-page-media-correlation"
+            });
+          }
+        }
+        return fallbackTargets;
+      });
+      const fallbackTargetsPromise = Promise.race([
+        fallbackDiscovery,
+        new Promise(resolve => setTimeout(() => resolve(fallbackTargets), 7000))
+      ]);
+
+      return {
+        ...localMedia,
+        permalink: localPermalink,
+        source: "local-media-permalink",
+        fallbackTargets,
+        fallbackTargetsPromise
+      };
+    }
+    if (localPermalink && /\/posts\/|\/permalink|story_fbid=/i.test(localPermalink)) {
+      const exact = exactPostFromPermalink(localPermalink);
+      if (exact) return targetWithFallbackDiscovery(
+        { ...exact, permalink: localPermalink, source: "local-header-permalink" },
+        root,
+        shareMarker,
+        localPermalink
+      );
+    }
+
+    // For an opaque outer reshare permalink, the page-world candidate can be
+    // the embedded original when Facebook omits attached_story in its React
+    // shape. Resolve the visible outer permalink first in this specific case.
+    if (nestedSharedStory && localPermalink && /\/(?:posts|permalink)\/pfbid|\/share\//i.test(localPermalink)) {
+      try {
+        const response = await fetch(localPermalink, {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+          headers: { "Accept": "text/html" }
+        });
+        if (response.ok) {
+          const html = await response.text();
+          const parsed = extractExactPostIDFromPermalinkHTML(
+            html,
+            canonicalPostPermalink(response.url || localPermalink)
+          );
+          if (parsed) {
+            return {
+              ...parsed,
+              permalink: localPermalink,
+              source: "outer-reshare-permalink"
+            };
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 0. Primary path: Page-world React Fiber tree inspection
+    // Resolves component Fiber props directly from the page realm, 100% language-independent.
+    let pageWorldResolved =
+      await resolveFeedbackFromPageWorld(root, shareMarker);
+
+    if (!pageWorldResolved?.feedbackID || !pageWorldResolved?.postID) {
+      // Non-media cold cards need the same timestamp hydration as media cards.
+      // Retry only within this clicked card, then re-read its permalink below.
+      try {
+        await warmColdPostIdentity(root);
+      } catch (_) {}
+      pageWorldResolved = await resolveFeedbackFromPageWorld(root, shareMarker);
+    }
+
+    if (pageWorldResolved?.feedbackID && pageWorldResolved?.postID) {
+      // A Relay story ID can look like a valid numeric feedback target while
+      // CometResharesDialogQuery rejects it. Keep the fast page-world result,
+      // but attach fresh permalink discovery so LOAD_INITIAL can recover the
+      // exact feedback ID instead of ending with a generic load error.
+      if (localPermalink) {
+        return targetWithFallbackDiscovery(
+          {
+            ...pageWorldResolved,
+            permalink: localPermalink
+          },
+          root,
+          shareMarker,
+          localPermalink
+        );
+      }
+      return pageWorldResolved;
+    }
+
+    // 1. Exact top-level header permalink.
+    // Resolving the header permalink ensures that on a reshared post,
+    // the outer post's permalink is resolved rather than grabbing the embedded original post's token.
     const permalink = findPermalinkAcrossPostScopes(root);
 
     if (permalink) {
-      // IMPORTANT: numeric post URLs are already enough to construct the
-      // feedback ID. This is the common public-group case:
-      // /groups/<group>/posts/<postID>/
-      //
-      // Older versions fetched the permalink first. On public-group routes
-      // that fetch can resolve through a different route shell, so a perfectly
-      // usable numeric post ID was unnecessarily lost.
+      const reelMatch = permalink.match(/\/reels?\/(\d{6,})/i);
+      if (reelMatch) {
+        try {
+          const reelResolved = await resolveReelPostFromFreshHTML(reelMatch[1]);
+          if (reelResolved) {
+            return {
+              ...reelResolved,
+              permalink,
+              source: "reel-fresh-html"
+            };
+          }
+        } catch (_) {}
+      }
+
       const exact = exactPostFromPermalink(permalink);
 
       if (exact) {
-        console.debug("[FBVR] resolved exact numeric permalink", {
+        DEBUG && console.debug("[FBVR] resolved exact numeric permalink", {
           permalink,
           postID: exact.postID
         });
 
-        return {
-          ...exact,
-          permalink,
-          source:"numeric-permalink"
-        };
+        return targetWithFallbackDiscovery(
+          { ...exact, permalink, source:"numeric-permalink" },
+          root,
+          shareMarker,
+          permalink
+        );
       }
 
-      // pfbid profile/page posts still need the permalink HTML to recover the
-      // numeric post id.
+      // pfbid / share shortlink / photo posts fetch the permalink HTML to recover the numeric ID.
       try {
         const response = await fetch(permalink, {
           method: "GET",
@@ -387,10 +1483,13 @@
         });
 
         const html = await response.text();
-        const parsed = extractExactPostIDFromPermalinkHTML(html, permalink);
+        const parsed = extractExactPostIDFromPermalinkHTML(
+          html,
+          canonicalPostPermalink(response.url || permalink)
+        );
 
         if (parsed) {
-          console.debug("[FBVR] resolved exact post", {
+          DEBUG && console.debug("[FBVR] resolved exact post", {
             permalink,
             postID: parsed.postID
           });
@@ -401,15 +1500,139 @@
           };
         }
       } catch (e) {
-        console.warn("[FBVR] permalink fetch failed", e);
+        DEBUG && console.warn("[FBVR] permalink fetch failed", e);
       }
+    }
+
+    // 1b. Wide ancestor scan fallback for Reel/post links.
+    // On Search pages the resolved root can be very small (just the action bar wrapper)
+    // and findPermalinkAcrossPostScopes may fail to find the Reel link.
+    // Scan ancestors directly for any post/reel/video link.
+    if (!permalink) {
+      function isValidWideScanLink(a) {
+        if (!(a instanceof HTMLElement)) return false;
+        const href = a.href || "";
+        if (!href) return false;
+        // Skip notification links
+        if (/notif_id=|notif_t=|ref=notif/i.test(href)) return false;
+        // Skip avatar / profile picture albums
+        if (/[?&]set=(?:ecbf\.|p\.|pb\.)/i.test(href)) return false;
+        // Skip comment links
+        if (/comment_id=|reply_comment_id=/i.test(href)) return false;
+        // Skip links inside navigation, banner, or notification areas
+        if (a.closest('[role="navigation"], [role="banner"], [aria-label*="notification" i], [aria-label*="Notifications" i], [data-pagelet="NotificationsFlyout"]')) return false;
+        return true;
+      }
+
+      // Two-pass scan: first look for Reel links (highest priority), then other post links
+      const reelSelector = 'a[href*="/reel/"], a[href*="/reels/"]';
+      const postSelector = 'a[href*="/posts/"], a[href*="/videos/"], a[href*="/watch?"], a[href*="/watch/?"], a[href*="story_fbid="], a[href*="/permalink/"], a[href*="/share/"]';
+
+      for (const pass of ["reel", "post"]) {
+        const selector = pass === "reel" ? reelSelector : postSelector;
+        let scanEl = (shareMarker || root);
+        for (let depth = 0; scanEl && depth < 30; depth++, scanEl = scanEl.parentElement) {
+          if (!(scanEl instanceof HTMLElement)) continue;
+          if (!root.contains(scanEl)) break;
+          if (scanEl.matches?.('body, html, #mount_0_0, [role="navigation"], [role="banner"]')) break;
+
+          // If this ancestor has multiple share buttons, we've gone too wide
+          const shareCount = scanEl.querySelectorAll('[data-ad-rendering-role="share_button"]').length;
+          if (shareCount > 3) break;
+
+          const links = scanEl.querySelectorAll(selector);
+          for (const a of links) {
+            if (!isValidWideScanLink(a)) continue;
+            const href = canonicalPostPermalink(a.href);
+
+            if (pass === "reel") {
+              const reelMatch = href.match(/\/reels?\/(\d{6,})/i);
+              if (reelMatch) {
+                try {
+                  const reelResolved = await resolveReelPostFromFreshHTML(reelMatch[1]);
+                  if (reelResolved) {
+                    return { ...reelResolved, permalink: href, source: "wide-scan-reel" };
+                  }
+                } catch (_) {}
+              }
+            } else {
+              const exact = exactPostFromPermalink(href);
+              if (exact) {
+                return { ...exact, permalink: href, source: "wide-scan-permalink" };
+              }
+              if (/\/posts\/|\/permalink|story_fbid=|\/share\//i.test(href)) {
+                try {
+                  const response = await fetch(href, {
+                    method: "GET", credentials: "include",
+                    cache: "no-store", headers: { "Accept": "text/html" }
+                  });
+                  const fetchedHtml = await response.text();
+                  const parsed = extractExactPostIDFromPermalinkHTML(
+                    fetchedHtml,
+                    canonicalPostPermalink(response.url || href)
+                  );
+                  if (parsed) {
+                    return { ...parsed, permalink: href, source: "wide-scan-fetch" };
+                  }
+                } catch (_) {}
+              }
+            }
+          }
+        }
+      }
+
+      // 1c. innerHTML Reel URL scan fallback.
+      let htmlScanEl = (shareMarker || root);
+      for (let depth = 0; htmlScanEl && depth < 25; depth++, htmlScanEl = htmlScanEl.parentElement) {
+        if (!(htmlScanEl instanceof HTMLElement)) continue;
+        if (!root.contains(htmlScanEl)) break;
+        if (htmlScanEl.matches?.('body, html, #mount_0_0, [role="navigation"], [role="banner"]')) break;
+
+        const shareCount = htmlScanEl.querySelectorAll('[data-ad-rendering-role="share_button"]').length;
+        if (shareCount > 3) break;
+
+        const outerHtml = htmlScanEl.outerHTML || "";
+        if (outerHtml.length < 100) continue;
+
+        // Look for /reel/<digits> patterns anywhere in the HTML
+        const reelMatches = [...outerHtml.matchAll(/\/reel\/(\d{8,})/gi)];
+        if (reelMatches.length > 0) {
+          const reelIDs = [...new Set(reelMatches.map(m => m[1]))];
+
+          for (const reelID of reelIDs) {
+            try {
+              const reelResolved = await resolveReelPostFromFreshHTML(reelID);
+              if (reelResolved) {
+                return {
+                  ...reelResolved,
+                  permalink: `${location.origin}/reel/${reelID}`,
+                  source: "html-scan-reel"
+                };
+              }
+            } catch (_) {}
+          }
+        }
+      }
+    }
+
+    // 2. Direct feedback id in this exact post card (excluding nested attached stories).
+    let domScanTarget = root.cloneNode(true);
+    const innerArticles = domScanTarget.querySelectorAll(
+      '[data-ad-rendering-role="attached_story"]'
+    );
+    for (const inner of innerArticles) {
+      inner.remove();
+    }
+    for (const m of (domScanTarget.innerHTML || "").matchAll(/ZmVlZGJhY2s6[0-9A-Za-z+/=]{8,}/g)) {
+      const parsed = decodeFeedbackCandidate(m[0]);
+      if (parsed) return { ...parsed, source:"direct-dom" };
     }
 
     // 3. Public-group fallback: scan this post scope for an exact numeric
     // group-post URL. This is intentionally restricted to /groups/.../posts/
     // so attachment/profile links cannot be mistaken for the outer post.
     for (const a of root.querySelectorAll('a[href]')) {
-      const href = a.href || "";
+      const href = canonicalPostPermalink(a.href || "");
       if (!/\/groups\/[^/?#]+\/posts\/\d{8,}(?:[/?#]|$)/i.test(href)) continue;
 
       const parsed = exactPostFromPermalink(href);
@@ -423,46 +1646,104 @@
     }
 
     // 4. Only very strong top-level numeric fields as fallback.
-    const html = root.innerHTML || "";
+    const html = domScanTarget.innerHTML || "";
     const strongPatterns = [
-      /"top_level_post_id"\s*:\s*"(\d{8,})"/,
-      /"story_fbid"\s*:\s*\["(\d{8,})"\]/
+      /"post_id"\s*:\s*"?(\d{8,})"?/,
+      /"top_level_post_id"\s*:\s*"?(\d{8,})"?/,
+      /"story_fbid"\s*:\s*\[?"?(\d{8,})"?\]?/,
+      /"video_id"\s*:\s*"(\d{8,})"/,
+      /"feedback_target_id"\s*:\s*"([0-9_]{8,})"/
     ];
 
     for (const rx of strongPatterns) {
       const m = html.match(rx);
       if (m) {
+        const raw = m[1];
+        if (raw.includes("_")) {
+          const postID = raw.split("_").pop();
+          return { postID, feedbackID: btoa(`feedback:${raw}`), source: "strong-numeric-fallback" };
+        }
         return {
-          ...feedbackFromPostID(m[1]),
+          ...feedbackFromPostID(raw),
           source:"strong-numeric-fallback"
         };
       }
     }
 
-
-    // 5. Public-group React/page-state fallback.
-    //
-    // Facebook public-group feed cards can expose the exact feedback target
-    // only inside React page-world props. Those values are not serialized into
-    // innerHTML, so the content script cannot see them directly. Ask the
-    // injected page bridge to inspect only this Share marker/article and
-    // return a safe feedback ID/post ID pair.
-    const pageWorldResolved =
-      await resolveFeedbackFromPageWorld(root, shareMarker);
-
-    if (pageWorldResolved) {
-      console.debug(
-        "[FBVR] resolved from Facebook page state",
-        pageWorldResolved
-      );
-      return pageWorldResolved;
+    // 5. Direct DOM media check fallback (Only when no post permalink was found)
+    if (root instanceof HTMLElement) {
+      const mediaLinks = [...root.querySelectorAll('a[href*="photo.php?fbid="], a[href*="/photo/?fbid="], a[href*="/photos/"], a[href*="/watch"], a[href*="/videos/"]')];
+      for (const a of mediaLinks) {
+        if (!isPostMediaAttachmentAnchor(a)) continue;
+        const h = a.href || "";
+        const m = h.match(/[?&]fbid=(\d{8,})/i) ||
+                  h.match(/\/photos\/[^/?#]+\/(\d{8,})/i) ||
+                  h.match(/[?&]v=(\d{8,})/i) ||
+                  h.match(/\/videos\/(\d{8,})/i);
+        if (m) {
+          DEBUG && console.debug("[FBVR] resolved exact media attachment link", { mediaID: m[1], href: h });
+          const mediaTarget = feedbackFromPostID(m[1]);
+          return directMediaTargetWithColdRecovery(
+            mediaTarget,
+            root,
+            shareMarker,
+            canonicalPostPermalink(h)
+          );
+        }
+      }
     }
 
-    // 6. Debug: expose candidate links from the root we actually resolved.
-    console.debug("[FBVR] resolve failed", {
+    // 6. Direct photo / watch route URL fallback
+    const currentPath = String(location.pathname || "").toLowerCase();
+    if (currentPath.startsWith("/photo")) {
+      const m = location.search.match(/[?&]fbid=(\d{8,})/i) || location.pathname.match(/\/photos\/[^/?#]+\/(\d{8,})/i);
+      if (m) {
+        // The fbid in the URL is the photo/media file ID, NOT the story post ID.
+        // Fetch the current page HTML and extract the real story post ID from
+        // Facebook's preloaded Relay data / server-rendered JSON.
+        try {
+          const photoURL = location.href;
+          DEBUG && console.debug("[FBVR] photo-route: fetching page HTML to resolve story post ID", { photoID: m[1], url: photoURL });
+          const response = await fetch(photoURL, {
+            method: "GET",
+            credentials: "include",
+            cache: "no-store",
+            headers: { "Accept": "text/html" }
+          });
+          const html = await response.text();
+          const parsed = extractExactPostIDFromPermalinkHTML(html, photoURL);
+          if (parsed) {
+            DEBUG && console.debug("[FBVR] photo-route: resolved real story post ID from HTML", {
+              photoFbid: m[1],
+              resolvedPostID: parsed.postID
+            });
+            return {
+              ...parsed,
+              permalink: photoURL,
+              source: "photo-route-html-resolved"
+            };
+          }
+        } catch (e) {
+          DEBUG && console.warn("[FBVR] photo-route: HTML fetch failed", e);
+        }
+        // Ultimate fallback: use the raw photo fbid (may not have shares)
+        DEBUG && console.debug("[FBVR] resolved from photo route URL fallback (raw fbid)", { photoID: m[1] });
+        return { ...feedbackFromPostID(m[1]), source: "photo-route-fallback" };
+      }
+    }
+    if (currentPath.startsWith("/watch")) {
+      const m = location.search.match(/[?&]v=(\d{8,})/i);
+      if (m) {
+        DEBUG && console.debug("[FBVR] resolved from watch route URL fallback", { videoID: m[1] });
+        return { ...feedbackFromPostID(m[1]), source: "watch-route-fallback" };
+      }
+    }
+
+    // 7. Debug: expose candidate links from the root we actually resolved.
+    DEBUG && console.debug("[FBVR] resolve failed", {
       links: [...root.querySelectorAll('a[href]')]
         .map(a => a.href)
-        .filter(h => /posts|permalink|story_fbid|pfbid|groups/i.test(h))
+        .filter(h => /posts|permalink|story_fbid|pfbid|groups|photo|videos|watch/i.test(h))
         .slice(0, 20)
     });
 
@@ -481,9 +1762,57 @@
     );
   }
 
+  function isDockedMessengerWindow(el) {
+    if (!(el instanceof Element)) return false;
+    for (let cur = el; cur && cur !== document.body; cur = cur.parentElement) {
+      if (!(cur instanceof HTMLElement)) continue;
+      const pagelet = cur.getAttribute("data-pagelet") || "";
+      const testid = cur.getAttribute("data-testid") || "";
+      // These identify messaging surfaces independently of the UI language.
+      if (/^(?:MW|Messenger|ChatTab|ChatTabs)/i.test(pagelet) ||
+          /(?:mwchat|chat[_-]?tab|conversation|messenger)/i.test(testid)) return true;
+      if (cur.matches('[role="main"], [role="feed"]')) break;
+      const rect = cur.getBoundingClientRect();
+      if (rect.width < 200 || rect.width > 650 || rect.height < 160 ||
+          rect.height > window.innerHeight + 60) continue;
+      let fixed = false;
+      for (let p = cur; p && p !== document.body; p = p.parentElement) {
+        if (getComputedStyle(p).position === "fixed") { fixed = true; break; }
+      }
+      if (!fixed || Math.abs(window.innerHeight - rect.bottom) > 100) continue;
+      // Exclude ordinary post/media dialogs even when they have a comment box.
+      if (cur.matches('[data-pagelet*="MediaViewer"], [data-pagelet*="Photo"]')) continue;
+      const composer = cur.querySelector('[contenteditable="true"][role="textbox"], [contenteditable="true"][data-lexical-editor="true"], textarea');
+      const messages = cur.querySelector('[role="log"], [role="grid"], [data-pagelet^="MW"], a[href*="/messages/t/"], a[href*="messenger.com/t/"]');
+      if (!messages) continue;
+      if (cur.querySelectorAll('[role="button"], button').length >= 4 &&
+          messages) return true;
+    }
+    return false;
+  }
+
   function isMessengerSurface(el) {
     if (isMessengerRoute()) return true;
     if (!(el instanceof Element)) return false;
+
+    // Exact language-independent marker from Facebook's Messenger Web message
+    // rows. The user's inspected bad button sits inside:
+    //   data-pagelet="MWMessageRow"
+    //
+    // Reject message action/reply toolbars immediately instead of relying on
+    // geometry or translated aria-label text.
+    if (
+      el.closest?.(
+        '[data-pagelet="MWMessageRow"], ' +
+        '[data-pagelet^="MWMessageRow_"]'
+      )
+    ) {
+      return true;
+    }
+
+    // Catch docked Messenger chat windows even when Facebook does not expose
+    // a useful Messenger/chat aria-label in the current language/build.
+    if (isDockedMessengerWindow(el)) return true;
 
     // Facebook's docked Messenger/chat surfaces are mounted on ordinary
     // facebook.com pages, so URL checks alone are not enough.
@@ -505,12 +1834,21 @@
         return true;
       }
 
-      // Docked chat windows are generally dialogs. Only treat the dialog as
-      // Messenger when its own accessible label clearly identifies chat/
-      // Messenger; do not block unrelated Facebook dialogs.
+      // Semantic Messenger/chat dialog.
       if (
         role === "dialog" &&
         /(messenger|chat|conversation)/i.test(aria)
+      ) {
+        return true;
+      }
+
+      // Some localized docked chats use only the person's name as the dialog
+      // label. The geometry/composer detector above handles those, but repeat
+      // the check while walking ancestors so nested attachment/reply controls
+      // are also rejected immediately.
+      if (
+        role === "dialog" &&
+        isDockedMessengerWindow(cur)
       ) {
         return true;
       }
@@ -715,11 +2053,28 @@
       if (isMessengerSurface(shareItem)) continue;
 
       const rect = shareItem.getBoundingClientRect();
+      const style = getComputedStyle(shareItem);
+
       if (
         rect.width < 20 ||
         rect.width > 180 ||
         rect.height < 24 ||
-        rect.height > 140
+        rect.height > 140 ||
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        Number(style.opacity || 1) <= 0
+      ) {
+        continue;
+      }
+
+      // Facebook retains old Feed/Reel DOM during SPA transitions. Do not
+      // inject into a stale action rail that is completely outside the current
+      // viewport.
+      if (
+        rect.bottom < -20 ||
+        rect.top > window.innerHeight + 20 ||
+        rect.right < -20 ||
+        rect.left > window.innerWidth + 20
       ) {
         continue;
       }
@@ -733,6 +2088,19 @@
         shareItem
       });
     }
+
+    items.sort((a, b) => {
+      const ar = a.shareItem.getBoundingClientRect();
+      const br = b.shareItem.getBoundingClientRect();
+
+      const viewportCenterY = window.innerHeight / 2;
+      const ad =
+        Math.abs((ar.top + ar.height / 2) - viewportCenterY);
+      const bd =
+        Math.abs((br.top + br.height / 2) - viewportCenterY);
+
+      return ad - bd;
+    });
 
     return items;
   }
@@ -907,6 +2275,39 @@
     }
   }
 
+  function findLiveNativeReelShareForAction(action) {
+    if (!(action instanceof HTMLElement)) return null;
+
+    const rail = action.parentElement;
+    if (!(rail instanceof HTMLElement)) return null;
+
+    // Facebook often REUSES the Reel action rail while swiping. The custom
+    // FBVR button can survive, while the native Share item is replaced with a
+    // new DOM node for the next Reel. Never rely on the marker captured when
+    // the FBVR button was first created.
+    for (const sibling of rail.children) {
+      if (!(sibling instanceof HTMLElement)) continue;
+      if (sibling === action) continue;
+
+      for (const svg of sibling.querySelectorAll('svg[viewBox="0 0 24 24"]')) {
+        if (!isNativeReelShareSVG(svg)) continue;
+
+        const iconWrapper = svg.parentElement;
+        const shareItem = iconWrapper?.parentElement;
+
+        if (!(shareItem instanceof HTMLElement)) continue;
+
+        return {
+          svg,
+          iconWrapper,
+          shareItem
+        };
+      }
+    }
+
+    return null;
+  }
+
   function makeReelSharersAction(marker, reelRoot, directShareItem = null) {
     const shareAction =
       directShareItem ||
@@ -977,20 +2378,104 @@
         return;
       }
 
+      const liveShare =
+        findLiveNativeReelShareForAction(action);
+
+      const liveMarker =
+        liveShare?.iconWrapper ||
+        liveShare?.svg ||
+        marker ||
+        shareAction;
+
+      const liveShareAction =
+        liveShare?.shareItem ||
+        shareAction;
+
+      // Keep our appearance synced when Facebook reused this same rail for a
+      // newly-swiped Reel.
+      if (liveShare) {
+        const liveRailInfo =
+          findReelRailSlot(liveShare.shareItem);
+
+        syncReelSharersAppearance(
+          action,
+          liveShare.svg,
+          liveShare.shareItem,
+          liveRailInfo?.itemWrapper || liveShare.shareItem
+        );
+      }
+
       const resolvedRoot =
-        findReelSurface(marker || shareAction) ||
-        findPostRootFromShareMarker(marker) ||
+        findReelSurface(liveShareAction) ||
+        findPostRootFromShareMarker(liveMarker) ||
+        findReelSurface(action) ||
         reelRoot ||
-        findPostRoot(shareAction);
+        findPostRoot(liveShareAction);
 
       if (resolvedRoot) {
-        openModal(resolvedRoot, marker || shareAction);
+        // Always resolve against the CURRENT native Share item at click time.
+        // This prevents a reused FBVR button from holding the first Reel's DOM
+        // node in its event-listener closure after the user swipes forward.
+        if (fbvrReelEnteredViaSpa) {
+          setTimeout(
+            () => openModal(resolvedRoot, liveMarker),
+            60
+          );
+        } else {
+          openModal(resolvedRoot, liveMarker);
+        }
       }
     };
 
-    action.addEventListener("click", open, true);
+    // Firefox Reel gesture isolation:
+    //
+    // Facebook listens to pointer/mouse/touch sequences around the Reel viewer
+    // to drive its vertical navigation animation. Stopping only the final
+    // "click" can be too late. Consume the complete pointer sequence on our
+    // custom action so pressing Who Shared cannot look like a Reel gesture.
+    const swallowReelPointerEvent = event => {
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (typeof event.stopImmediatePropagation === "function") {
+        event.stopImmediatePropagation();
+      }
+    };
+
+    for (const eventName of [
+      "pointerdown",
+      "pointerup",
+      "mousedown",
+      "mouseup",
+      "touchstart",
+      "touchend",
+      "dragstart"
+    ]) {
+      action.addEventListener(
+        eventName,
+        swallowReelPointerEvent,
+        {
+          capture: true,
+          passive: false
+        }
+      );
+    }
+
+    action.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (typeof event.stopImmediatePropagation === "function") {
+        event.stopImmediatePropagation();
+      }
+
+      open(event);
+    }, true);
+
     action.addEventListener("keydown", event => {
       if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        event.stopPropagation();
         open(event);
       }
     });
@@ -1093,40 +2578,81 @@
   }
 
   function findPostRoot(el) {
-    if (!(el instanceof HTMLElement)) return null;
-    if (isMessengerSurface(el)) return null;
-
-    // Facebook frequently changes semantic wrappers, so walk upward and choose
-    // the smallest large container that looks like a post.
-    let cur = el;
-    for (let i = 0; cur && i < 10; i++, cur = cur.parentElement) {
-      if (!(cur instanceof HTMLElement)) continue;
-      const r = cur.getBoundingClientRect();
-      const txt = (cur.innerText || "").trim();
-
-      if (
-        r.width >= 300 &&
-        r.height >= 140 &&
-        r.height <= 2200 &&
-        txt.length >= 1
-      ) {
-        // Prefer known Facebook post containers when available.
-        if (
-          cur.matches('[role="article"]') ||
-          cur.matches('div[data-pagelet*="FeedUnit"]') ||
-          cur.matches('div[data-pagelet*="Story"]')
-        ) return cur;
+    if (!(el instanceof HTMLElement) || isMessengerSurface(el)) return null;
+    let best = null;
+    let structuralCard = null;
+    const controlRect = el.getBoundingClientRect();
+    for (let cur = el.parentElement || el; cur; cur = cur.parentElement) {
+      if (cur.matches('body, html, [role="main"], [role="feed"], [role="navigation"], [role="banner"], [data-pagelet*="ProfileTimeline"], [data-pagelet*="GroupFeed"]')) break;
+      if (cur.matches('[role="article"], [data-pagelet*="FeedUnit"], [data-pagelet*="MediaViewer"], [data-pagelet*="Photo"]')) return cur;
+      const shares = [...cur.querySelectorAll('[data-ad-rendering-role="share_button"]')]
+        .filter(node => !node.closest('[data-ad-rendering-role="attached_story"]'));
+      const articles = [...cur.querySelectorAll('[role="article"]')]
+        // Facebook also marks comments/replies as articles. Only articles
+        // containing a native post Share control can delimit separate posts.
+        .filter(node => !node.parentElement?.closest('[role="article"]') &&
+          node.querySelector('[data-ad-rendering-role="share_button"]'));
+      if (shares.length > 1 || articles.length > 1) break;
+      // Some feed cards have only tracking/profile/media links and no semantic
+      // header. Keep the enclosing single-Share card as a last resort, stopping
+      // before an ancestor combines neighboring posts. A footer alone cannot
+      // qualify: content must extend substantially above the clicked control.
+      if (shares.length === 1 &&
+          cur.querySelectorAll('[data-ad-rendering-role="share_button"]').length === 1 &&
+          cur.querySelector('a[href]')) {
+        const rect = cur.getBoundingClientRect();
+        if (rect.width >= 200 && rect.height >= 120 &&
+            Number.isFinite(controlRect.top) && rect.top <= controlRect.top - 80 &&
+            rect.bottom >= controlRect.bottom - 2) structuralCard = cur;
+      }
+      // Image/link ads and cold feed cards can have no post permalink at all.
+      // Resolve their own header and native Share control without requiring
+      // video media or a URL that Facebook only hydrates after interaction.
+      let headers = [...cur.querySelectorAll('[data-ad-rendering-role="story_header"]')]
+        .filter(header => !isNestedSharedContent(header, cur));
+      if (!headers.length) {
+        headers = [...cur.querySelectorAll('[data-ad-rendering-role="profile_name"], h2, h3, [role="heading"]')]
+          .filter(header => !isNestedSharedContent(header, cur) &&
+            !header.closest('[role="article"] [role="article"]') &&
+            header.querySelector('a[href]'));
+        // A profile-name marker can be nested inside the author heading.
+        headers = headers.filter(header => !headers.some(other =>
+          other !== header && other.contains(header)));
+      }
+      if (headers.length > 1) break;
+      if (shares.length === 1 && headers.length === 1 &&
+          !headers[0].contains(el)) return cur;
+      // Unhydrated feed timestamps may have only tracking query parameters.
+      // Include the header in the resolution scope so the existing warm-up
+      // and page-world resolver can run instead of failing at a bare footer.
+      if (shares.length === 1 && coldTimestampControl(cur)) return cur;
+      const localPostLinks = [...cur.querySelectorAll(
+        'a[href*="/posts/"], a[href*="story_fbid="], a[href*="/permalink"], ' +
+        'a[href*="/share/"], a[href*="/reel/"], a[href*="/photo"], ' +
+        'a[href*="/video"], a[href*="/watch"]'
+      )].filter(link => !isNestedSharedContent(link, cur));
+      const localPostLink = localPostLinks.find(link =>
+        !/[?&](?:comment_id|reply_comment_id)=/i.test(link.href || "")
+      );
+      if (localPostLink) {
+        const outerPostLink = localPostLinks.find(link =>
+          !/[?&](?:comment_id|reply_comment_id)=/i.test(link.href || "") &&
+          /\/(?:posts|permalink)\/|story_fbid=|\/share\//i.test(link.href || "")
+        );
+        // A media-only ancestor can be just the attachment/action portion of
+        // a reshare. Keep climbing so the outer header and its pfbid React
+        // data are included. A real posts/permalink/share URL safely marks
+        // the complete outer card.
+        if (outerPostLink && shares.length === 1) return cur;
+        best = cur;
+      } else if (localPostLinks.length && shares.length === 1) {
+        // A footer/comment region can contain timestamp URLs whose path points
+        // back to the post. They identify a possible card but must never stop
+        // the climb before the post header or media attachment is included.
+        best = cur;
       }
     }
-
-    // Fallback: nearest sufficiently large ancestor.
-    cur = el;
-    for (let i = 0; cur && i < 10; i++, cur = cur.parentElement) {
-      if (!(cur instanceof HTMLElement)) continue;
-      const r = cur.getBoundingClientRect();
-      if (r.width >= 300 && r.height >= 140 && r.height <= 2200) return cur;
-    }
-    return null;
+    return best || structuralCard;
   }
 
   function accessibleText(el) {
@@ -1137,21 +2663,63 @@
     ].join(" ").replace(/\s+/g," ").trim();
   }
 
-  function explicitShareControl(el) {
+  function isExcludedSurface(el) {
     if (!(el instanceof HTMLElement)) return false;
-    const txt = accessibleText(el);
-    const href = el.getAttribute?.("href") || "";
-    if (/(^|\s)(share|แชร์)(\s|$)/i.test(txt)) return true;
-    if (/\/share(?:\/|\.php|\?)/i.test(href)) return true;
+    if (isMessengerSurface(el)) return true;
+    if (el.closest?.('[role="alert"], [role="status"], [aria-label*="Notification" i], [aria-label*="แจ้งเตือน" i], div[data-pagelet*="Notification"], div[data-pagelet*="toast"]')) return true;
+    if (el.closest?.('header, [role="banner"], [role="navigation"], div[data-pagelet*="ProfileHeader"], [data-ad-rendering-role="profile_name"], [data-ad-rendering-role="story_header"], div[role="heading"]')) return true;
     return false;
   }
 
+  function explicitShareControl(el) {
+    if (!(el instanceof HTMLElement)) return false;
+    if (isExcludedSurface(el)) return false;
+    if (el.closest(".fbvr-inline-button, .fbvr-action-clean, .fbvr-reel-action")) return false;
+    if (
+      el.getAttribute?.("data-ad-rendering-role") === "share_button" ||
+      el.querySelector?.('[data-ad-rendering-role="share_button"]')
+    ) return true;
+
+    // Compact count-only controls can put their accessible name on the icon.
+    const iconLabels = [...el.querySelectorAll('svg[aria-label], i[aria-label], img[alt], svg title')]
+      .flatMap(icon => [icon.getAttribute("aria-label"), icon.getAttribute("alt"),
+        icon.tagName?.toLowerCase() === "title" ? icon.textContent : ""]);
+    const labels = [el.getAttribute("aria-label"), el.getAttribute("title"), el.textContent, ...iconLabels]
+      .filter(Boolean).map(value => value.replace(/\s+/g, " ").trim().toLowerCase());
+    const href = (el.getAttribute?.("href") || "").toLowerCase();
+
+    if (/\/share(?:\/|\.php|\?)/i.test(href)) return true;
+
+    const svgPath = el.querySelector("svg path");
+    if (svgPath) {
+      const d = String(svgPath.getAttribute("d") || "");
+      if (
+        d.startsWith("M12.863 3.156") ||
+        /M(?:12|13|14).*share/i.test(d)
+      ) return true;
+    }
+
+    const isShareText = labels.some(txt =>
+      /^(?:[\d.,]+\s*[kmb]?\s+shares?|shares?\s*[:(]?\s*[\d.,]+\s*[kmb]?\)?)$/i.test(txt) ||
+      /^(?:share|shares|แชร์|ส่งต่อ|compartir|compartilhar|partager|teilen|condividi|delen|поделиться|поділитися|udostępnij|paylaş|مشاركة|शेयर|bagikan|kongsi|chia sẻ|シェア|공유|分享|dela|del|jaa|sdílet|distribuie|megosztás|κοινοποίηση|ibahagi)$/i.test(txt) ||
+      txt.startsWith("share ") ||
+      txt.startsWith("share to") ||
+      txt.startsWith("send this to friends") ||
+      txt.startsWith("แชร์ไปยัง") ||
+      txt.startsWith("ส่งสิ่งนี้ให้เพื่อน") ||
+      txt.startsWith("แชร์โพสต์") ||
+      txt.startsWith("compartir en") ||
+      txt.startsWith("partager sur") ||
+      txt.startsWith("in feed teilen"));
+
+    return isShareText;
+  }
+
   function visibleRect(el) {
+    if (!(el instanceof HTMLElement)) return null;
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
     return (
-      r.width > 0 &&
-      r.height > 0 &&
       s.display !== "none" &&
       s.visibility !== "hidden" &&
       Number(s.opacity || 1) > 0
@@ -1163,12 +2731,9 @@
       '[role="button"], button, a, div[tabindex="0"], span[tabindex="0"]'
     )].filter(el => {
       if (!(el instanceof HTMLElement)) return false;
-      if (isMessengerSurface(el)) return false;
+      if (isExcludedSurface(el)) return false;
       if (el.closest('[role="dialog"], [role="menu"]')) return false;
-      const r = visibleRect(el);
-      if (!r) return false;
-      if (r.width < 18 || r.width > 260 || r.height < 18 || r.height > 70) return false;
-      return !!el.querySelector("svg") || explicitShareControl(el);
+      return explicitShareControl(el) || !!el.querySelector("svg, i, img");
     });
   }
 
@@ -1189,7 +2754,7 @@
   }
 
   function findActionBarForPost(postRoot) {
-    // First try an explicit Share control.
+    if (isExcludedSurface(postRoot)) return null;
     const controls = getClickableCandidates(postRoot);
     const explicit = controls.find(explicitShareControl);
     if (explicit) {
@@ -1200,101 +2765,14 @@
           return Math.abs((r.top+r.height/2) - (anchorRect.top+anchorRect.height/2)) <= 12;
         })
         .sort((a,b)=>a.getBoundingClientRect().left-b.getBoundingClientRect().left);
-      if (sameRow.length >= 2) return { anchor: explicit, rowItems: sameRow };
-    }
-
-    // Geometry fallback for Facebook's current icon-only row.
-    const postRect = postRoot.getBoundingClientRect();
-    const rows = clusterRows(controls)
-      .filter(row => row.items.length >= 2 && row.items.length <= 7)
-      .filter(row => row.cy > postRect.top + postRect.height * 0.58)
-      .sort((a,b)=>b.cy-a.cy);
-
-    if (!rows.length) return null;
-
-    // Prefer a compact row close to the bottom of the post.
-    for (const row of rows) {
-      const items = row.items
-        .sort((a,b)=>a.r.left-b.r.left)
-        .map(x=>x.el);
-
-      // In the screenshot the Share arrow is the right-most action control,
-      // so use the right-most clickable icon as the anchor when text is absent.
-      if (items.length >= 2) return { anchor: items.at(-1), rowItems: items };
+      return { anchor: explicit, rowItems: sameRow.length ? sameRow : [explicit] };
     }
     return null;
   }
 
 
   function findPostRootFromShareMarker(marker) {
-    if (!(marker instanceof HTMLElement)) return null;
-    if (isMessengerSurface(marker)) return null;
-
-    // Start ABOVE Facebook's Share role=button. The share control itself is much
-    // too small to contain the post permalink.
-    const shareAction = marker.closest('[role="button"]');
-    let cur = shareAction?.parentElement || marker.parentElement;
-    let best = null;
-
-    for (let depth = 0; cur && depth < 18; depth++, cur = cur.parentElement) {
-      if (!(cur instanceof HTMLElement)) continue;
-
-      const r = cur.getBoundingClientRect();
-      if (r.width < 280 || r.height < 100 || r.height > 2600) continue;
-
-      const links = [...cur.querySelectorAll('a[href]')];
-      const postLinks = links.filter(a => {
-        const h = a.href || "";
-        return (
-          /\/groups\/[^/?#]+\/posts\/(?:pfbid[^/?#]+|\d{8,})/i.test(h) ||
-          /\/groups\/[^/?#]+\/permalink\/\d{8,}/i.test(h) ||
-          /\/posts\/pfbid/i.test(h) ||
-          /\/posts\/\d+/i.test(h) ||
-          /\/permalink\/\d+/i.test(h) ||
-          /story_fbid=\d+/i.test(h)
-        );
-      });
-
-      const shareMarkers = cur.querySelectorAll('[data-ad-rendering-role="share_button"]').length;
-
-      if (postLinks.length && shareMarkers >= 1) {
-        best = cur;
-
-        // Prefer the smallest ancestor that contains the clicked share control
-        // AND a plausible post permalink.
-        const hasHeaderLink = postLinks.some(a => {
-          const ar = a.getBoundingClientRect();
-          const relY = ar.top - r.top;
-          return relY >= -10 && relY <= Math.min(220, r.height * 0.35);
-        });
-
-        if (hasHeaderLink) {
-          console.debug("[FBVR] resolved post root", {
-            depth,
-            width: Math.round(r.width),
-            height: Math.round(r.height),
-            postLinks: postLinks.slice(0, 6).map(a => a.href)
-          });
-          return cur;
-        }
-      }
-    }
-
-    if (best) {
-      const r = best.getBoundingClientRect();
-      console.debug("[FBVR] fallback post root", {
-        width: Math.round(r.width),
-        height: Math.round(r.height),
-        links: [...best.querySelectorAll('a[href]')]
-          .map(a => a.href)
-          .filter(h => /posts|permalink|story_fbid|pfbid/i.test(h))
-          .slice(0, 10)
-      });
-    } else {
-      console.debug("[FBVR] no post root found from share marker");
-    }
-
-    return best;
+    return findPostRoot(marker);
   }
 
   function makeInlineButton(postRoot, shareMarker=null) {
@@ -1319,23 +2797,59 @@
         return;
       }
 
-      const resolvedRoot = shareMarker
-        ? (findPostRootFromShareMarker(shareMarker) || postRoot)
+      const effectiveMarker =
+        (shareMarker?.getAttribute?.("data-ad-rendering-role") === "share_button" ? shareMarker : null) ||
+        shareMarker?.querySelector?.('[data-ad-rendering-role="share_button"]') ||
+        shareMarker?.parentElement?.querySelector?.('[data-ad-rendering-role="share_button"]') ||
+        postRoot?.querySelector?.('[data-ad-rendering-role="share_button"]') ||
+        shareMarker;
+
+      const resolvedRoot = effectiveMarker
+        ? (findPostRootFromShareMarker(effectiveMarker) || postRoot)
         : postRoot;
 
-      openModal(resolvedRoot, shareMarker);
+      openModal(resolvedRoot, effectiveMarker);
     };
     btn.addEventListener("click",open,true);
     btn.addEventListener("keydown",e => { if (e.key==="Enter" || e.key===" ") open(e); });
     return btn;
   }
 
+  const injectedShareActions = new WeakMap();
+
+  function inlineShareSlot(anchor) {
+    let item = anchor;
+    for (let depth = 0; item?.parentElement && depth < 8; depth++) {
+      const row = item.parentElement;
+      if (row.matches?.('body, html, [role="main"], [role="feed"], [role="article"]')) break;
+      const style = getComputedStyle(row);
+      if ((style.display === "flex" || style.display === "inline-flex") &&
+          (style.flexDirection || "row").startsWith("row")) {
+        return { row, actionItem: item };
+      }
+      item = row;
+    }
+    return null;
+  }
+
+  function existingPostAction(postRoot) {
+    const actions = [...postRoot.querySelectorAll(".fbvr-inline-button, .fbvr-action-clone, .fbvr-action-clean")]
+      .filter(action => findPostRoot(action) === postRoot);
+    // Repair duplicates left by a previous scan while preserving nested posts.
+    for (const duplicate of actions.slice(1)) duplicate.remove();
+    return actions[0] || null;
+  }
+
   function injectNearAnchor(postRoot, anchor) {
     if (!anchor?.parentElement) return false;
-    if (isMessengerSurface(anchor) || isMessengerSurface(postRoot)) return false;
-    if (postRoot.querySelector(".fbvr-inline-button, .fbvr-action-clone, .fbvr-action-clean")) return true;
+    if (
+      isMessengerSurface(anchor) ||
+      isMessengerSurface(anchor.parentElement) ||
+      isMessengerSurface(postRoot)
+    ) return false;
+    if (existingPostAction(postRoot)) return true;
 
-    const btn = makeInlineButton(postRoot);
+    const btn = makeInlineButton(postRoot, anchor);
 
     // Clone only layout-critical sizing from neighboring icon so our button
     // fits the current compact Facebook row.
@@ -1348,19 +2862,186 @@
       btn.style.height = `${Math.round(ar.height)}px`;
     }
 
-    anchor.insertAdjacentElement("afterend", btn);
+    (inlineShareSlot(anchor)?.actionItem || anchor).insertAdjacentElement("afterend", btn);
     postRoot.dataset.fbvrInjected = "1";
     return true;
   }
 
   function injectForPost(postRoot) {
-    if (!(postRoot instanceof HTMLElement)) return;
-    if (isMessengerSurface(postRoot)) return;
-    if (postRoot.querySelector(".fbvr-inline-button, .fbvr-action-clone, .fbvr-action-clean")) return;
+    if (!postRoot?.querySelectorAll || isMessengerSurface(postRoot)) return;
+    // A scan root may be a timeline. Handle each native Share control's card.
+    for (const anchor of getClickableCandidates(postRoot).filter(explicitShareControl)) {
+      const card = findPostRoot(anchor);
+      if (card) injectNearAnchor(card, anchor);
+    }
+  }
 
-    const found = findActionBarForPost(postRoot);
-    if (!found?.anchor) return;
-    injectNearAnchor(postRoot, found.anchor);
+  function isFacebookVideoPostSurface(postRoot) {
+    if (!(postRoot instanceof HTMLElement)) return false;
+
+    const path = String(location.pathname || "").toLowerCase();
+
+    if (
+      /^\/watch(?:\/|$)/.test(path) ||
+      /^\/videos(?:\/|$)/.test(path) ||
+      /^\/video(?:\/|$)/.test(path)
+    ) {
+      return true;
+    }
+
+    // Normal feed posts can also be video posts without a /watch route.
+    return !!postRoot.querySelector("video");
+  }
+
+  function visibleSameRowActionControls(postRoot, shareAction) {
+    if (
+      !(postRoot instanceof HTMLElement) ||
+      !(shareAction instanceof HTMLElement)
+    ) {
+      return [];
+    }
+
+    const sr = shareAction.getBoundingClientRect();
+    const sy = sr.top + sr.height / 2;
+
+    return [
+      ...postRoot.querySelectorAll(
+        '[role="button"], button, a[role="button"], div[tabindex="0"]'
+      )
+    ].filter(el => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (el === shareAction || shareAction.contains(el) || el.contains(shareAction)) {
+        // Keep the actual Share action itself, but skip nested wrappers that
+        // would cause the same control to be counted multiple times.
+        return el === shareAction;
+      }
+      if (isMessengerSurface(el)) return false;
+
+      const r = visibleRect(el);
+      if (!r) return false;
+
+      if (
+        r.width < 18 ||
+        r.width > 260 ||
+        r.height < 18 ||
+        r.height > 72
+      ) {
+        return false;
+      }
+
+      const cy = r.top + r.height / 2;
+      return Math.abs(cy - sy) <= 14;
+    }).concat([shareAction]);
+  }
+
+  function directChildContaining(ancestor, descendant) {
+    if (
+      !(ancestor instanceof HTMLElement) ||
+      !(descendant instanceof HTMLElement) ||
+      !ancestor.contains(descendant)
+    ) {
+      return null;
+    }
+
+    let cur = descendant;
+    while (
+      cur.parentElement &&
+      cur.parentElement !== ancestor
+    ) {
+      cur = cur.parentElement;
+    }
+
+    return cur.parentElement === ancestor ? cur : null;
+  }
+
+  function findVideoActionGroupSlot(postRoot, shareAction) {
+    if (
+      !isFacebookVideoPostSurface(postRoot) ||
+      !(shareAction instanceof HTMLElement)
+    ) {
+      return null;
+    }
+
+    const sameRowControls =
+      visibleSameRowActionControls(postRoot, shareAction);
+
+    if (sameRowControls.length < 3) return null;
+
+    const shareRect = shareAction.getBoundingClientRect();
+    const shareCenterY = shareRect.top + shareRect.height / 2;
+
+    // Walk upward from Share and find the SMALLEST horizontal container whose
+    // direct child branches contain at least three same-row action controls.
+    //
+    // Video posts often have:
+    //
+    //   whole footer row
+    //     ├─ LEFT action group  (Like / Comment / Share)
+    //     └─ RIGHT stats group  (reactions / comments / views)
+    //
+    // The previous generic algorithm could stop at the whole footer row and
+    // insert FBVR between those two groups. That is why the button appeared
+    // far away from Share in video posts.
+    let cur = shareAction.parentElement;
+
+    for (let depth = 0; cur && depth < 10; depth++, cur = cur.parentElement) {
+      if (!(cur instanceof HTMLElement)) continue;
+      if (!postRoot.contains(cur)) break;
+
+      const style = getComputedStyle(cur);
+      const horizontal =
+        style.display === "flex" ||
+        style.display === "inline-flex" ||
+        style.display === "grid";
+
+      if (!horizontal) continue;
+
+      const shareBranch =
+        directChildContaining(cur, shareAction);
+
+      if (!shareBranch) continue;
+
+      const branches = new Map();
+
+      for (const control of sameRowControls) {
+        if (!cur.contains(control)) continue;
+
+        const r = control.getBoundingClientRect();
+        const cy = r.top + r.height / 2;
+        if (Math.abs(cy - shareCenterY) > 14) continue;
+
+        const branch =
+          directChildContaining(cur, control);
+
+        if (!branch) continue;
+
+        const current = branches.get(branch) || [];
+        current.push(control);
+        branches.set(branch, current);
+      }
+
+      // We want the actual Like / Comment / Share group, where individual
+      // action controls occupy separate sibling branches.
+      if (branches.size >= 3 && branches.size <= 7) {
+        const childRects = [...branches.keys()]
+          .map(el => el.getBoundingClientRect())
+          .filter(r => r.width > 8 && r.height > 8);
+
+        if (childRects.length < 3) continue;
+
+        const centers = childRects.map(r => r.top + r.height / 2);
+        const spreadY = Math.max(...centers) - Math.min(...centers);
+
+        if (spreadY <= 18) {
+          return {
+            row: cur,
+            actionItem: shareBranch
+          };
+        }
+      }
+    }
+
+    return null;
   }
 
 
@@ -1387,7 +3068,23 @@
         continue;
       }
 
-      if (marker.dataset.fbvrHandled === "1") continue;
+      // Facebook can move the native marker to a new row while leaving our
+      // old button mounted in a hidden/recycled row. Connectivity alone does
+      // not mean the current share control still has its button.
+      const tracked = injectedShareActions.get(marker);
+      if (tracked?.isConnected) {
+        const besideMarker = tracked.parentElement?.contains(marker);
+        const markerRect = marker.parentElement?.getBoundingClientRect();
+        const actionRect = tracked.getBoundingClientRect();
+        const markerVisible = markerRect?.width > 0 && markerRect?.height > 0;
+        const actionVisible = actionRect.width > 0 && actionRect.height > 0;
+        if (besideMarker && (!markerVisible || actionVisible)) continue;
+        tracked.remove();
+        injectedShareActions.delete(marker);
+      }
+
+      // Facebook can replace the action row without removing this marker.
+      // The local duplicate checks below verify that our button still exists.
 
       // Structure supplied from the user's current Facebook build:
       // outer wrapper
@@ -1400,15 +3097,41 @@
       const outer = inner?.parentElement;
       if (!inner || !outer) continue;
 
-      // Find the post/container for this exact control.
-      const postRoot =
-        outer.closest('[role="article"]') ||
-        outer.closest('div[data-pagelet*="FeedUnit"]') ||
-        outer.closest('div[data-pagelet*="Story"]') ||
-        findPostRoot(outer);
+      // A shared-post preview inside a docked Messenger reply can contain the
+      // SAME data-ad-rendering-role="share_button" marker as a real Feed post.
+      // Reject the entire chat surface before attempting post-root detection.
+      if (
+        isMessengerSurface(inner) ||
+        isMessengerSurface(outer)
+      ) {
+        delete marker.dataset.fbvrHandled;
+        continue;
+      }
 
-      if (!postRoot) continue;
+      // Find the post/container for this exact control.
+      const postRoot = findPostRoot(marker);
+
+      if (!postRoot) {
+        // The native marker is enough to show the action. Some compact cards
+        // expose neither a semantic header nor a permalink during rendering.
+        // Keep the exact marker so makeInlineButton retries card resolution
+        // on click; never substitute a neighboring post for an unknown card.
+        if (isExcludedSurface(marker) || marker.closest('[role="menu"]')) continue;
+        const anchor = marker.closest('[role="button"]') || outer;
+        if (!anchor.parentElement) continue;
+        const pending = makeInlineButton(outer, marker);
+        pending.classList.add("fbvr-exact-share-neighbor");
+        (inlineShareSlot(anchor)?.actionItem || anchor).insertAdjacentElement("afterend", pending);
+        injectedShareActions.set(marker, pending);
+        continue;
+      }
       if (isMessengerSurface(postRoot)) continue;
+
+      const existing = existingPostAction(postRoot);
+      if (existing) {
+        injectedShareActions.set(marker, existing);
+        continue;
+      }
 
       // Resolve Facebook's real Share action before duplicate checking.
       const shareAction =
@@ -1438,7 +3161,6 @@
       // width 44px but computed height 0 because one of Facebook's internal
       // utility classes overrode our dimensions. Build a clean sibling instead.
       if (shareAction?.parentElement) {
-        const rect = shareAction.getBoundingClientRect();
 
         // Use Facebook's own current theme variables when available.
         const rootStyle = getComputedStyle(document.documentElement);
@@ -1476,46 +3198,50 @@
             <path d="M8 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm8-1a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM1.8 20c0-4 2.7-6.7 6.2-6.7s6.2 2.7 6.2 6.7v.5H1.8V20Zm12.8.5c.1-.4.1-.8.1-1.2 0-1.9-.6-3.6-1.7-4.9 1-.8 2.2-1.2 3.6-1.2 3.3 0 5.6 2.4 5.6 5.6v1.7h-7.6Z"/>
           </svg>`;
 
-        // Find the ACTUAL horizontal Like / Comment / Share row.
-        // The Share role=button is sometimes nested inside one or more wrappers.
-        let actionItem = shareAction;
-        let row = shareAction.parentElement;
+        // Video posts use a split footer:
+        //   LEFT  = Like / Comment / Share
+        //   RIGHT = reaction/comment/view totals
+        //
+        // First resolve the dedicated left action group so FBVR stays directly
+        // beside Share. For ordinary feed posts, keep the proven v1.2.6-style
+        // generic placement as a fallback.
+        const videoSlot =
+          findVideoActionGroupSlot(postRoot, shareAction);
 
-        for (let depth = 0; row && depth < 7; depth++) {
-          const cs = getComputedStyle(row);
-          const children = [...row.children].filter(x => x instanceof HTMLElement);
-          const rects = children
-            .map(x => x.getBoundingClientRect())
-            .filter(r => r.width > 10 && r.height > 10);
+        const inlineSlot = videoSlot || inlineShareSlot(shareAction);
+        let actionItem =
+          inlineSlot?.actionItem ||
+          shareAction;
 
-          const isRowDirection =
-            cs.flexDirection === "row" ||
-            cs.flexDirection === "row-reverse" ||
-            cs.display === "grid";
+        let row =
+          inlineSlot?.row ||
+          shareAction.parentElement;
 
-          const horizontallyAligned =
-            rects.length >= 2 &&
-            rects.every(r =>
-              Math.abs(
-                (r.top + r.height / 2) -
-                (rects[0].top + rects[0].height / 2)
-              ) < 14
-            );
+        if (!inlineSlot) {
+          let candidateItem = shareAction;
+          let candidateRow = shareAction.parentElement;
 
-          if (
-            (cs.display === "flex" || cs.display === "inline-flex" || cs.display === "grid") &&
-            isRowDirection &&
-            horizontallyAligned
-          ) {
-            break;
+          for (let depth = 0; candidateRow && depth < 3; depth++) {
+            if (candidateRow === postRoot || candidateRow.matches?.('[role="article"], div[data-pagelet*="FeedUnit"], .x1a2a7pz')) {
+              break;
+            }
+            const cs = getComputedStyle(candidateRow);
+            const isRow = (cs.display === "flex" || cs.display === "inline-flex" || cs.display === "grid") && (cs.flexDirection || "row").startsWith("row");
+            const btnCount = candidateRow.querySelectorAll?.('[role="button"], button, [data-ad-rendering-role="share_button"]').length;
+
+            if (isRow && btnCount >= 2) {
+              actionItem = candidateItem;
+              row = candidateRow;
+              break;
+            }
+
+            candidateItem = candidateRow;
+            candidateRow = candidateRow.parentElement;
           }
-
-          actionItem = row;
-          row = row.parentElement;
         }
 
         const itemRect = actionItem.getBoundingClientRect();
-        const height = Math.max(28, Math.round(itemRect.height || rect.height || 32));
+        const height = Math.max(28, Math.round(itemRect.height || 36));
 
         // Compact icon-only action, matching Facebook's current small action row.
         action.style.setProperty("display", "inline-flex", "important");
@@ -1566,16 +3292,22 @@
 
         // Insert at the row's child level, immediately after the wrapper that
         // contains Facebook's Share control.
+        if (videoSlot) {
+          action.classList.add("fbvr-video-action");
+        }
+
         if (row && actionItem?.parentElement === row) {
           actionItem.insertAdjacentElement("afterend", action);
         } else {
           shareAction.insertAdjacentElement("afterend", action);
         }
 
+        injectedShareActions.set(marker, action);
         // Remove temporary fallback.
         btn.remove();
       } else {
-        outer.insertAdjacentElement("afterend", btn);
+        (inlineShareSlot(outer)?.actionItem || outer).insertAdjacentElement("afterend", btn);
+        injectedShareActions.set(marker, btn);
       }
 
       marker.dataset.fbvrHandled = "1";
@@ -1583,7 +3315,83 @@
     }
   }
 
+
+  function clearInjectionStateForSpaNavigation() {
+    document.querySelectorAll(
+      ".fbvr-inline-button, " +
+      ".fbvr-action-clone, " +
+      ".fbvr-action-clean, " +
+      ".fbvr-reel-action"
+    ).forEach(el => el.remove());
+
+    document.querySelectorAll(
+      "[data-fbvr-handled], " +
+      "[data-fbvr-reel-handled], " +
+      "[data-fbvr-injected]"
+    ).forEach(el => {
+      delete el.dataset.fbvrHandled;
+      delete el.dataset.fbvrReelHandled;
+      delete el.dataset.fbvrInjected;
+    });
+
+    document.querySelectorAll(
+      "[data-fbvr-resolve-key], [data-fbvr-resolve-root-key]"
+    ).forEach(el => {
+      el.removeAttribute("data-fbvr-resolve-key");
+      el.removeAttribute("data-fbvr-resolve-root-key");
+    });
+  }
+
+  function urlIsReel(urlValue) {
+    try {
+      const u = new URL(String(urlValue || ""), location.origin);
+      return /^\/reel(?:\/|$)/i.test(u.pathname);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function detectSpaRouteChange() {
+    const currentURL = location.href;
+    if (currentURL === fbvrLastURL) return false;
+
+    const previousURL = fbvrLastURL;
+    fbvrLastURL = currentURL;
+    fbvrNavigationGeneration++;
+
+    const previousWasReel = urlIsReel(previousURL);
+    const nowIsReel = isReelRoute();
+
+    // If this script survived the URL change into a Reel viewer, Facebook used
+    // SPA navigation. A hard/direct page load never sets this flag.
+    fbvrReelEnteredViaSpa = nowIsReel;
+
+    DEBUG && console.debug("[FBVR] Facebook SPA route changed", {
+      previousURL,
+      currentURL,
+      previousWasReel,
+      nowIsReel,
+      generation: fbvrNavigationGeneration
+    });
+
+    clearInjectionStateForSpaNavigation();
+
+    // The full-screen Reel viewer is built in multiple asynchronous passes.
+    const generation = fbvrNavigationGeneration;
+    for (const delay of [120, 450, 1000, 1800]) {
+      setTimeout(() => {
+        if (generation !== fbvrNavigationGeneration) return;
+        scan(document);
+      }, delay);
+    }
+
+    return true;
+  }
+
   function scan(root=document) {
+    if (document.hidden) return;
+    detectSpaRouteChange();
+
     // Facebook is an SPA, so an already-injected feed button can otherwise
     // survive a navigation into /messages. Remove it immediately.
     removeMessengerButtons(root);
@@ -1598,39 +3406,110 @@
     injectReelSharersButtons(root);
 
     if (isReelRoute()) {
+      // If a Feed card remains mounted behind the Reel viewer, remove only
+      // normal Feed FBVR actions. The right-side Reel action is kept.
+      root.querySelectorAll?.(
+        ".fbvr-inline-button, .fbvr-action-clone, .fbvr-action-clean"
+      ).forEach(el => el.remove());
+
       return;
     }
 
     injectExactFacebookShareButtons(root);
-    // Known semantic post containers.
-    const posts = new Set();
-    root.querySelectorAll?.('[role="article"], div[data-pagelet*="FeedUnit"], div[data-pagelet*="Story"]')
-      .forEach(x => {
-        if (!isMessengerSurface(x)) posts.add(x);
-      });
 
-    // New compact layouts: find rows of visible icon buttons and derive their post root.
-    const pageControls = getClickableCandidates(root);
-    const rows = clusterRows(pageControls)
-      .filter(row => row.items.length >= 2 && row.items.length <= 7);
+    // Compact feed cards may have neither an article role nor a FeedUnit
+    // pagelet. Start at native controls and resolve each owning card instead.
+    injectForPost(root);
+  }
 
-    for (const row of rows) {
-      const rightMost = row.items.sort((a,b)=>a.r.left-b.r.left).at(-1)?.el;
-      const postRoot = findPostRoot(rightMost);
-      if (postRoot) posts.add(postRoot);
-    }
+  function relativeTimeIntlLocale() {
+    // normalizedUILocale() follows Facebook's UI language first.
+    // Convert our internal locale keys to standard BCP-47 tags where useful.
+    const locale = normalizedUILocale();
 
-    for (const post of posts) injectForPost(post);
+    if (locale === "zh-cn") return "zh-CN";
+    if (locale === "zh-tw") return "zh-TW";
+
+    return locale || "en";
   }
 
   function formatRelativeTime(ms) {
     if (!ms) return "";
-    const s = Math.max(1, Math.floor((Date.now()-ms)/1000));
-    if (s<60) return `${s}s`;
-    const m=Math.floor(s/60); if (m<60) return `${m}m`;
-    const h=Math.floor(m/60); if (h<24) return `${h}h`;
-    const d=Math.floor(h/24); if (d<7) return `${d}d`;
-    return `${Math.floor(d/7)}w`;
+
+    const seconds =
+      Math.max(
+        1,
+        Math.floor((Date.now() - ms) / 1000)
+      );
+
+    let value;
+    let unit;
+
+    if (seconds < 60) {
+      value = seconds;
+      unit = "second";
+    } else {
+      const minutes =
+        Math.floor(seconds / 60);
+
+      if (minutes < 60) {
+        value = minutes;
+        unit = "minute";
+      } else {
+        const hours =
+          Math.floor(minutes / 60);
+
+        if (hours < 24) {
+          value = hours;
+          unit = "hour";
+        } else {
+          const days =
+            Math.floor(hours / 24);
+
+          if (days < 7) {
+            value = days;
+            unit = "day";
+          } else {
+            value = Math.floor(days / 7);
+            unit = "week";
+          }
+        }
+      }
+    }
+
+    try {
+      // Intl.NumberFormat with style:"unit" gives us native pluralization and
+      // unit wording for every one of FBVR's supported UI languages while
+      // preserving Facebook-style elapsed-time semantics without adding
+      // "ago"/"ที่ผ่านมา".
+      //
+      // Examples:
+      //   en: 2 hours
+      //   th: 2 ชั่วโมง
+      //   es: 2 horas
+      //   ja: 2 時間
+      //   ko: 2시간
+      return new Intl.NumberFormat(
+        relativeTimeIntlLocale(),
+        {
+          style: "unit",
+          unit,
+          unitDisplay: "long",
+          maximumFractionDigits: 0
+        }
+      ).format(value);
+    } catch (_) {
+      // Very old browser/runtime fallback.
+      const suffix = {
+        second: "s",
+        minute: "m",
+        hour: "h",
+        day: "d",
+        week: "w"
+      }[unit] || "";
+
+      return `${value}${suffix}`;
+    }
   }
 
   function escapeUI(value) {
@@ -2617,6 +4496,7 @@
     let cursor = null;
     let hasNextPage = false;
     let loadingMore = false;
+    let paginationError = null;
     let detailObserver = null;
     let refreshData = null;
     let dataGeneration = 0;
@@ -2643,8 +4523,24 @@
     const oldHtmlOverflow = document.documentElement.style.overflow;
     const oldBodyOverflow = document.body.style.overflow;
 
-    document.documentElement.style.overflow = "hidden";
-    document.body.style.overflow = "hidden";
+    // Firefox Reel fix:
+    //
+    // Facebook's full-screen Reel viewer uses a scroll/snap-style surface.
+    // In Firefox, changing <html>/<body> overflow while that viewer is active
+    // can force a scroll-snap/layout recalculation. The visible symptom is a
+    // "slide to next Reel" animation even though Facebook ends up on the SAME
+    // Reel.
+    //
+    // The modal already blocks wheel/touch/keyboard and covers the page with a
+    // fixed backdrop, so on Reel routes we can safely leave Facebook's overflow
+    // state untouched.
+    const fbvrSkipOverflowLockForReel =
+      isReelRoute();
+
+    if (!fbvrSkipOverflowLockForReel) {
+      document.documentElement.style.overflow = "hidden";
+      document.body.style.overflow = "hidden";
+    }
 
     const eventIsInsideBody = (event) =>
       event.composedPath().some(node => node === body);
@@ -2679,11 +4575,14 @@
     document.addEventListener("touchmove", blockTouch, { capture: true, passive: false });
     document.addEventListener("keydown", blockKeyboardScroll, true);
 
-    // Clicking the dimmed area does nothing and cannot reach Facebook.
+    // Clicking the dimmed area closes the modal without allowing the click to
+    // reach Facebook behind it. Clicks inside .modal bubble with a different
+    // target and therefore keep the modal open.
     backdrop.addEventListener("click", (event) => {
       if (event.target === backdrop) {
         event.preventDefault();
         event.stopPropagation();
+        close();
       }
     });
 
@@ -2703,8 +4602,10 @@
       document.removeEventListener("keydown", blockKeyboardScroll, true);
       document.removeEventListener("keydown", onEscape, true);
 
-      document.documentElement.style.overflow = oldHtmlOverflow;
-      document.body.style.overflow = oldBodyOverflow;
+      if (!fbvrSkipOverflowLockForReel) {
+        document.documentElement.style.overflow = oldHtmlOverflow;
+        document.body.style.overflow = oldBodyOverflow;
+      }
     }
 
     function close() {
@@ -2738,9 +4639,16 @@
     );
     if (closed) return;
 
+    // shareMarker?.setAttribute("data-fbvr-resolution", "started");
     try {
       detected = await detectFeedbackID(postRoot, shareMarker);
-    } catch {
+//       if (detected) shareMarker?.setAttribute("data-fbvr-resolution", "resolved");
+//       else if (shareMarker?.getAttribute("data-fbvr-resolution") !== "missing-post-root") {
+//         shareMarker?.setAttribute("data-fbvr-resolution", "no-usable-post-id");
+//       }
+    } catch (error) {
+      // shareMarker?.setAttribute("data-fbvr-resolution", "exception");
+      // shareMarker?.setAttribute("data-fbvr-resolution-error", error?.name || "Error");
       detected = null;
     }
 
@@ -2755,9 +4663,14 @@
       return;
     }
 
-    body.innerHTML = "";
-
     const list = document.createElement("div");
+    list.innerHTML = `
+      <div class="status">
+        <div class="spinner" style="margin:0 auto 12px"></div>
+        ${escapeUI(t("loadingShares"))}
+      </div>`;
+
+    body.innerHTML = "";
 
     const postReactionTooltipCache = new Map();
     const commentReactionTooltipCache = new Map();
@@ -3831,11 +5744,13 @@
         list.appendChild(makeCommentRow(comment, false, row));
       }
 
-      const totalKnown =
-        typeof row.comments === "number"
-          ? row.comments
-          : merged.length;
-
+      // Only show the LOCAL "view more" control when this card already has
+      // additional comments loaded in memory but they are currently collapsed.
+      //
+      // Do not show the old "View more comments on Facebook" fallback at all.
+      // In current testing, Facebook's reshare/comment response already
+      // represents the available top-level comments and replies correctly, and
+      // the fallback produced unnecessary links on otherwise complete cards.
       if (!expanded && displayComments.length > visibleCount) {
         more.style.display = "block";
         more.textContent = t("viewMoreComments", {
@@ -3845,14 +5760,6 @@
           row.__fbvrCommentsExpanded = true;
           renderComments(card, row, detail);
         };
-      } else if (totalKnown > merged.length) {
-        // We do not have the separate comment-pagination persisted query yet.
-        // Keep the user in Facebook's own UI for the remaining comments.
-        more.style.display = "block";
-        more.textContent = t("viewMoreCommentsFacebook");
-        more.onclick = () => {
-          window.open(postUrl(row), "_blank", "noopener,noreferrer");
-        };
       } else {
         more.style.display = "none";
         more.onclick = null;
@@ -3860,22 +5767,53 @@
     }
 
     function updateEngagement(card, row, detail = null) {
+      // The initial CometReshares response is already scoped to the OUTER
+      // shared post, so its engagement counts are authoritative.
+      //
+      // The secondary detail query may also contain an attached/original
+      // story. Use detail values only to fill fields that were genuinely
+      // absent from the reshare row; never overwrite a known outer count.
+      const canUseDetailEngagement =
+        !row.isReelReshare;
+
+      // Reel reshares are special: the secondary collapsed-story query can
+      // hydrate the ORIGINAL Reel instead of the outer share wrapper.
+      //
+      // For those rows, engagement shown in the card must come ONLY from the
+      // outer CometReshares response. Missing values stay missing rather than
+      // inheriting the original Reel's totals.
       const reactions =
-        detail?.reactions ?? row.reactions ?? null;
+        row.reactions ??
+        (canUseDetailEngagement ? detail?.reactions : null) ??
+        null;
+
       const comments =
-        detail?.comments ?? row.comments ?? null;
+        row.comments ??
+        (canUseDetailEngagement ? detail?.comments : null) ??
+        null;
+
       const shares =
-        detail?.shares ?? row.shares ?? null;
+        row.shares ??
+        (canUseDetailEngagement ? detail?.shares : null) ??
+        null;
 
       const reactionTypes = [
         ...(row.reactionTypes || []),
-        ...(detail?.reactionTypes || [])
+        ...(
+          canUseDetailEngagement
+            ? (detail?.reactionTypes || [])
+            : []
+        )
       ].filter((value, index, arr) => value && arr.indexOf(value) === index);
 
       const breakdownMap = new Map();
       for (const item of [
         ...(row.reactionBreakdown || []),
-        ...(detail?.reactionBreakdown || [])
+        ...(
+          canUseDetailEngagement
+            ? (detail?.reactionBreakdown || [])
+            : []
+        )
       ]) {
         if (!item?.type) continue;
         const previous = breakdownMap.get(item.type);
@@ -4404,7 +6342,21 @@
     }
 
     function updateBottomLoader() {
-      if (loadingMore) {
+      if (paginationError) {
+        bottomLoader.style.display = "flex";
+        bottomLoader.replaceChildren();
+        const message = document.createElement("span");
+        message.setAttribute("role", "alert");
+        message.textContent = t("failedLoadShares");
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.textContent = t("retry");
+        retry.onclick = () => {
+          paginationError = null;
+          loadMore();
+        };
+        bottomLoader.append(message, retry);
+      } else if (loadingMore) {
         bottomLoader.style.display = "flex";
         bottomLoader.innerHTML = `<div class="spinner"></div>`;
       } else if (hasNextPage) {
@@ -4429,6 +6381,7 @@
         closed ||
         refreshInProgress ||
         loadingMore ||
+        paginationError ||
         !hasNextPage ||
         !cursor
       ) return;
@@ -4452,13 +6405,15 @@
           return;
         }
 
+        if (next.hasNextPage && (!next.cursor || next.cursor === requestCursor)) {
+          throw new Error("Facebook pagination did not advance.");
+        }
         cursor = next.cursor;
         hasNextPage = next.hasNextPage;
         appendRows(next.rows || []);
-      } catch {
+      } catch (error) {
         if (generation === dataGeneration) {
-          // Stop endless retries if Facebook changes the pagination query.
-          hasNextPage = false;
+          paginationError = error;
         }
       } finally {
         if (generation === dataGeneration) {
@@ -4467,7 +6422,7 @@
 
           // If the list still doesn't fill the modal, or the user remains
           // near the bottom, keep paging like Facebook's scrolling dialog.
-          if (!closed && hasNextPage && isNearBottom()) {
+          if (!closed && !paginationError && hasNextPage && isNearBottom()) {
             setTimeout(loadMore, 0);
           }
         }
@@ -4480,6 +6435,7 @@
 
     async function loadInitialData({ refreshing = false } = {}) {
       const generation = ++dataGeneration;
+      paginationError = null;
 
       if (refreshing) {
         refreshInProgress = true;
@@ -4506,9 +6462,78 @@
       }
 
       try {
-        const initial = await bridgeRequest("LOAD_INITIAL", {
-          feedbackID: detected.feedbackID
-        });
+        let initial = null;
+        let firstEmpty = null;
+        let lastError = null;
+        const tryTarget = async target => {
+          try {
+            const result = await bridgeRequest("LOAD_INITIAL", {
+              feedbackID: target.feedbackID
+            });
+            if (result?.rows?.length) {
+              initial = result;
+              detected.feedbackID = target.feedbackID;
+              detected.postID = target.postID || detected.postID;
+              detected.source = target.source || detected.source;
+              return true;
+            }
+            firstEmpty ||= { result, target };
+          } catch (error) {
+            lastError = error;
+          }
+          return false;
+        };
+
+        // Start the visible list immediately with the primary target.
+        await tryTarget(detected);
+
+        if (!initial) {
+          let fallbackTargets = detected.fallbackTargets || [];
+          if (detected.fallbackTargetsPromise) {
+            fallbackTargets = await detected.fallbackTargetsPromise;
+          } else if (detected.fallbackTargetsLoader) {
+            fallbackTargets = await detected.fallbackTargetsLoader();
+          }
+          fallbackTargets = fallbackTargets.filter((target, index, all) =>
+            target?.feedbackID && target.feedbackID !== detected.feedbackID &&
+            all.findIndex(item => item?.feedbackID === target.feedbackID) === index
+          );
+
+          // Two concurrent fallbacks substantially reduce slow English media
+          // cases without flooding Facebook with all candidates at once.
+          for (let index = 0; index < fallbackTargets.length && !initial; index += 2) {
+            const batch = fallbackTargets.slice(index, index + 2);
+            const results = await Promise.all(batch.map(async target => {
+              try {
+                return { target, result: await bridgeRequest("LOAD_INITIAL", {
+                  feedbackID: target.feedbackID
+                }) };
+              } catch (error) {
+                return { target, error };
+              }
+            }));
+            for (const item of results) {
+              if (item.error) {
+                lastError = item.error;
+              } else if (item.result?.rows?.length && !initial) {
+                initial = item.result;
+                detected.feedbackID = item.target.feedbackID;
+                detected.postID = item.target.postID || detected.postID;
+                detected.source = item.target.source || detected.source;
+              } else if (!item.error) {
+                firstEmpty ||= { result: item.result, target: item.target };
+              }
+            }
+          }
+        }
+
+        if (!initial && firstEmpty) {
+          initial = firstEmpty.result;
+          detected.feedbackID = firstEmpty.target.feedbackID;
+          detected.postID = firstEmpty.target.postID || detected.postID;
+          detected.source = firstEmpty.target.source || detected.source;
+        }
+        if (!initial) throw lastError || new Error(t("failedLoadShares"));
 
         if (
           closed ||
@@ -4517,9 +6542,7 @@
           return;
         }
 
-        if (refreshing) {
-          list.innerHTML = "";
-        }
+        list.innerHTML = "";
 
         cursor = initial.cursor;
         hasNextPage = initial.hasNextPage;
@@ -4528,7 +6551,9 @@
 
         if (!known.size) {
           list.innerHTML = `
-            <div class="status">${escapeUI(t("noVisibleReshares"))}</div>`;
+            <div class="status">
+              ${escapeUI(t("noVisibleReshares"))}
+            </div>`;
         } else if (hasNextPage && isNearBottom()) {
           // Initial Facebook response is often only two shares. Load just
           // enough for the modal to become naturally scrollable; after that
@@ -4722,13 +6747,70 @@
   document.documentElement.appendChild(style);
 
   scan(document);
-  const observer=new MutationObserver(ms=>{
-    let shouldScan=false;
-    for(const m of ms) for(const n of m.addedNodes) if(n instanceof HTMLElement){shouldScan=true;break}
-    if(shouldScan) scan(document);
-  });
-  observer.observe(document.documentElement,{childList:true,subtree:true});
+  let fbvrScanTimer = null;
+  function scheduleScan() {
+    if (fbvrScanTimer) return;
+    fbvrScanTimer = setTimeout(() => {
+      fbvrScanTimer = null;
+      scan(document);
+    }, 250);
+  }
 
-  // Facebook reuses DOM nodes during SPA navigation; periodically repair missing buttons.
-  setInterval(()=>scan(document),2000);
+  const observer = new MutationObserver(ms => {
+    let shouldScan = false;
+    for (const m of ms) {
+      const target = m.target instanceof Element ? m.target : m.target.parentElement;
+      if (target?.closest(".fbvr-inline-button, .fbvr-action-clean, .fbvr-reel-action")) continue;
+      if (m.type === "attributes" || m.type === "characterData") {
+        shouldScan = true;
+        break;
+      }
+      for (const n of m.addedNodes) {
+        if (n.nodeType === Node.TEXT_NODE) { shouldScan = true; break; }
+        if (n instanceof HTMLElement) {
+          if (n.classList?.contains("fbvr-action-clean") || n.classList?.contains("fbvr-inline-button") || n.classList?.contains("fbvr-reel-action")) {
+            continue;
+          }
+          shouldScan = true;
+          break;
+        }
+      }
+      if (shouldScan) break;
+    }
+    if (shouldScan) scheduleScan();
+  });
+  observer.observe(document.documentElement, {
+    childList: true, subtree: true, characterData: true, attributes: true,
+    attributeFilter: ["aria-label", "title", "data-ad-rendering-role", "lang"]
+  });
+
+  // Scan immediately on scroll for dynamic feed and search items
+  window.addEventListener("scroll", () => scheduleScan(), { passive: true });
+
+  // Periodically scan for dynamic SPA updates
+  // Poll the route cheaply; feed changes are covered by mutation/scroll events.
+  // Reels also need occasional scans when Facebook reuses existing controls.
+  let lastReelScan = 0;
+  let lastInlineRepair = 0;
+  setInterval(() => {
+    if (document.hidden) return;
+    const routeChanged = location.href !== fbvrLastURL;
+    const reelDue = isReelRoute() && Date.now() - lastReelScan >= 5000;
+    const inlineRepairDue = !isReelRoute() && Date.now() - lastInlineRepair >= 3000;
+    if (routeChanged || reelDue || inlineRepairDue) {
+      lastReelScan = Date.now();
+      lastInlineRepair = Date.now();
+      if (inlineRepairDue && !routeChanged) {
+        // This is intentionally narrower than scan(document): Facebook can
+        // recycle a feed card without an observable child insertion.
+        injectExactFacebookShareButtons(document);
+        injectForPost(document);
+      } else {
+        scheduleScan();
+      }
+    }
+  }, 1200);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) scheduleScan();
+  });
 })();

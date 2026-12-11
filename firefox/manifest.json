@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Facebook Who Shared?",
-  "version": "1.4.28",
-  "description": "Adds an inline sharers button to Facebook posts and returns the ability to show the posts shared by people who reshared them.",
+  "name": "Who Shared?",
+  "version": "1.4.59",
+  "description": "Shows who reshared a post on facebook.com and lets you browse their shares. Not affiliated with or endorsed by Meta.",
   "host_permissions": [
     "https://www.facebook.com/*",
     "https://web.facebook.com/*"
@@ -31,6 +31,19 @@
     }
   ],
   "action": {
-    "default_title": "Facebook Who Shared?"
+    "default_title": "Who Shared?"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "who-shared@extension.local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "authenticationInfo",
+          "personallyIdentifyingInfo",
+          "websiteContent"
+        ]
+      }
+    }
   }
 }

@@ -1,0 +1,54 @@
+Who Shared? — Firefox v1.4.46
+
+FIX: REEL "SLIDE" ANIMATION WHEN OPENING WHO SHARED
+
+Observed Firefox-only behavior:
+  - click Who Shared on a Reel
+  - Facebook plays the vertical Reel sliding animation
+  - the Reel itself does not actually change
+
+Likely cause:
+  FBVR's modal previously set:
+
+    document.documentElement.style.overflow = "hidden"
+    document.body.style.overflow = "hidden"
+
+  Facebook's full-screen Reel viewer behaves like a scroll/snap surface.
+  Firefox can recalculate that snap position when the page overflow changes,
+  producing the visible Reel transition animation.
+
+v1.4.46:
+
+1. On Reel routes, opening the FBVR modal NO LONGER changes html/body overflow.
+
+2. Background input remains blocked by the existing modal handlers:
+     wheel
+     touchmove
+     scroll keys
+     backdrop clicks
+
+3. The custom Who Shared Reel action now consumes the complete input sequence:
+     pointerdown
+     pointerup
+     mousedown
+     mouseup
+     touchstart
+     touchend
+     dragstart
+     click
+
+   This prevents Facebook's Reel gesture/navigation handlers from interpreting
+   the Who Shared press as part of a Reel navigation gesture.
+
+4. Normal Facebook posts still use the original overflow lock.
+
+5. All Firefox v1.4.45 string-only/Xray-safe bridge behavior is preserved.
+
+6. Reel swipe post-ID fallback and localized relative times are preserved.
+
+TEST:
+  - open a Reel
+  - click Who Shared
+  - modal should open with NO Reel slide animation
+  - close modal; Reel should remain exactly where it was
+  - swipe to Reel 2; click Who Shared again

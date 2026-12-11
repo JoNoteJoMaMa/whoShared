@@ -1,4 +1,4 @@
-<h1>Facebook Who Shared?</h1>
+<h1>Who Shared?</h1>
 
 <p>
   A browser extension that restores an easy way to see
@@ -39,7 +39,7 @@
 <h2>🔒 Privacy</h2>
 
 <p>
-  <strong>Facebook Who Shared?</strong> does not provide access to private posts
+  <strong>Who Shared?</strong> does not provide access to private posts
   that the current Facebook account cannot already view.
 </p>
 
@@ -127,7 +127,17 @@
   <li>Open <code>chrome://extensions</code></li>
   <li>Enable <strong>Developer mode</strong>.</li>
   <li>Click <strong>Load unpacked</strong>.</li>
-  <li>Select the extension folder.</li>
+  <li>Select the <code>chrome</code> folder.</li>
+  <li>Open Facebook and refresh the page.</li>
+</ol>
+
+<h3>Firefox</h3>
+
+<ol>
+  <li>Download or clone this repository.</li>
+  <li>Open <code>about:debugging#/runtime/this-firefox</code></li>
+  <li>Click <strong>Load Temporary Add-on</strong>.</li>
+  <li>Select <code>firefox/manifest.json</code>.</li>
   <li>Open Facebook and refresh the page.</li>
 </ol>
 
@@ -139,7 +149,7 @@
   <li>Open <code>edge://extensions</code></li>
   <li>Enable <strong>Developer mode</strong>.</li>
   <li>Click <strong>Load unpacked</strong>.</li>
-  <li>Select the extension folder.</li>
+  <li>Select the <code>chrome</code> folder.</li>
   <li>Open Facebook and refresh the page.</li>
 </ol>
 
@@ -177,7 +187,7 @@
 <h2>⚙️ How It Works</h2>
 
 <p>
-  <strong>Facebook Who Shared?</strong> runs locally inside the browser.
+  <strong>Who Shared?</strong> runs locally inside the browser.
 </p>
 
 <p>
@@ -232,6 +242,15 @@ Extension modal
 
 <h2>📌 Current Version</h2>
 
+<h3>v1.4.59</h3>
+
+<ul>
+  <li>Renamed the extension to <strong>Who Shared?</strong></li>
+  <li>Chrome / Edge build is in <code>chrome/</code>, Firefox build is in <code>firefox/</code></li>
+</ul>
+
+<h2>📝 Previous Improvements</h2>
+
 <h3>v1.4.28</h3>
 
 <h4>Facebook Language Detection Fix</h4>
@@ -274,8 +293,6 @@ English fallback
   follow changes to Facebook's interface language during the same session.
 </p>
 
-<h2>📝 Previous Improvements</h2>
-
 <h3>v1.4.27</h3>
 
 <ul>
@@ -312,7 +329,7 @@ English fallback
 <h2>ℹ️ Disclaimer</h2>
 
 <p>
-  <strong>Facebook Who Shared?</strong> is an independent browser extension
+  <strong>Who Shared?</strong> is an independent browser extension
   and is not affiliated with, endorsed by, or sponsored by Meta Platforms, Inc.
   or Facebook.
 </p>
