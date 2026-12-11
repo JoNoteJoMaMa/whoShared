@@ -1,14 +1,14 @@
 <h1>Who Shared?</h1>
 
 <p>
-  A browser extension that restores an easy way to see
+  A browser extension that provides an easy way to see
   <strong>who shared a Facebook post or Reel</strong>,
   when that information is available to the currently signed-in Facebook account.
 </p>
 
 <p>
   The extension adds a small <strong>Who Shared This?</strong> button directly to
-  Facebook posts and Reels and opens a Facebook-style modal showing visible
+  Facebook posts and Reels and opens a modal showing visible
   reshares, reactions, comments, replies, group destinations, and related information.
 </p>
 
@@ -17,7 +17,7 @@
 <ul>
   <li>Adds a <strong>Who Shared This?</strong> button to normal Facebook posts</li>
   <li>Adds a matching button to Facebook Reels</li>
-  <li>Shows visible reshares in a Facebook-style modal</li>
+  <li>Shows visible reshares in a clean modal window</li>
   <li>Supports public and private group share destinations when Facebook exposes them</li>
   <li>Shows post reactions</li>
   <li>Shows comment reactions</li>
